@@ -1,0 +1,2220 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" class="antialiased">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>TaskFlow — Dual-Frontend Offline Productivity Suite</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'Cairo', 'system-ui', 'sans-serif'],
+            arabic: ['Cairo', 'Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --bg-app: #f8fafc;
+      --bg-surface: #ffffff;
+      --border-subtle: #e2e8f0;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+    }
+    .dark {
+      --bg-app: #020617;
+      --bg-surface: #0f172a;
+      --border-subtle: #1e293b;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html[dir="rtl"] body { font-family: 'Cairo', 'Inter', system-ui, sans-serif; }
+    html[dir="ltr"] body { font-family: 'Inter', 'Cairo', system-ui, sans-serif; }
+    body { background-color: var(--bg-app); color: var(--text-main); }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .fade-in { animation: fadeIn 0.18s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .sheet-up { animation: sheetUp 0.24s cubic-bezier(0.16, 1, 0.3, 1); }
+    @keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+    /* Markdown preview typography */
+    .md-preview h1 { font-size: 1.4rem; font-weight: 700; margin: 0.6rem 0 0.4rem; }
+    .md-preview h2 { font-size: 1.18rem; font-weight: 600; margin: 0.6rem 0 0.35rem; }
+    .md-preview h3 { font-size: 1.05rem; font-weight: 600; margin: 0.5rem 0 0.25rem; }
+    .md-preview p { margin: 0.35rem 0; line-height: 1.6; }
+    .md-preview ul { list-style-type: disc; padding-inline-start: 1.4rem; margin: 0.35rem 0; }
+    .md-preview code { background: rgba(99, 102, 241, 0.12); color: #4f46e5; padding: 0.1rem 0.35rem; border-radius: 0.375rem; font-size: 0.875em; }
+    .dark .md-preview code { background: rgba(99, 102, 241, 0.22); color: #a5b4fc; }
+    .md-preview blockquote { border-inline-start: 3px solid #4f46e5; padding-inline-start: 0.75rem; opacity: 0.85; margin: 0.45rem 0; }
+
+    /* Phone Shell Frame on Desktop (>= 768px) */
+    .phone-frame {
+      width: 395px;
+      height: min(820px, calc(100dvh - 88px));
+      border-radius: 44px;
+      box-shadow: 0 25px 60px -12px rgba(15, 23, 42, 0.35), 0 0 0 10px #0f172a, 0 0 0 12px rgba(148, 163, 184, 0.25);
+    }
+    .dark .phone-frame {
+      box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.7), 0 0 0 10px #1e293b, 0 0 0 12px rgba(148, 163, 184, 0.18);
+    }
+    @media (max-width: 767px) {
+      .phone-frame {
+        width: 100vw !important;
+        height: 100dvh !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-[100dvh] overflow-hidden transition-colors duration-200">
+
+  <!-- Dynamic Root (Renders either Desktop Frontend or Phone Frontend) -->
+  <div id="root" class="w-full h-[100dvh]"></div>
+
+  <!-- Shared Share List Modal -->
+  <div id="share-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md p-5 fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 class="font-bold text-base" data-i18n="shareList">Share List</h3>
+          <p id="share-modal-list-name" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"></p>
+        </div>
+        <button onclick="closeShareModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form onsubmit="handleInviteCollaborator(event)" class="flex gap-2 mb-4">
+        <input id="collab-email" type="email" required class="flex-1 px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-600" placeholder="colleague@example.com" />
+        <select id="collab-role" class="px-2.5 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+          <option value="EDITOR">Editor</option>
+          <option value="VIEWER">Viewer</option>
+        </select>
+        <button type="submit" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium transition" data-i18n="invite">Invite</button>
+      </form>
+      <div class="space-y-2">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400" data-i18n="collaborators">Collaborators</div>
+        <div id="collab-list" class="space-y-2 max-h-48 overflow-y-auto"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden File Input for JSON Import -->
+  <input id="global-import-input" type="file" accept="application/json" onchange="importWorkspaceJSON(event)" class="hidden" />
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-20 md:bottom-5 end-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // 1. INTERNATIONALIZATION (EN / AR)
+    // =========================================================================
+    const I18N = {
+      en: {
+        offlineSuite: 'Offline Suite',
+        desktop: 'Desktop',
+        phone: 'Phone',
+        switchToDesktop: 'Desktop View',
+        switchToPhone: 'Phone View',
+        workspace: 'Workspace',
+        lists: 'Lists',
+        allLists: 'All',
+        add: 'Add',
+        newList: '+ List',
+        synced: 'Synced',
+        offlineMode: 'Offline',
+        syncing: 'Syncing...',
+        nav_tasks: 'Tasks',
+        nav_calendar: 'Calendar',
+        nav_habits: 'Habits',
+        nav_pomodoro: 'Focus',
+        nav_notes: 'Notes',
+        nav_stats: 'Stats',
+        nav_notifications: 'Alerts',
+        nav_more: 'More',
+        shareList: 'Share List',
+        invite: 'Invite',
+        collaborators: 'Collaborators',
+        noCollaborators: 'No collaborators yet.',
+        owner: 'Owner (You)',
+        remove: 'Remove',
+        quickAddPlaceholder: 'Add a new task...',
+        priority_NONE: 'No Priority',
+        priority_LOW: 'Low',
+        priority_MEDIUM: 'Medium',
+        priority_HIGH: 'High',
+        priority_URGENT: 'Urgent',
+        tagsPlaceholder: 'Tags (comma separated)',
+        addTask: 'Add Task',
+        filterAll: 'All',
+        filterActive: 'Active',
+        filterCompleted: 'Completed',
+        searchTasks: 'Search tasks...',
+        noTasksTitle: 'All clear!',
+        noTasksDesc: 'No tasks match this view.',
+        overdue: 'Overdue',
+        selectTaskPrompt: 'Select a task to inspect details, subtasks, and comments.',
+        title: 'Title',
+        description: 'Description',
+        descPlaceholder: 'Add details or notes...',
+        dueDate: 'Due Date',
+        priority: 'Priority',
+        subtasks: 'Subtasks',
+        addSubtaskPlaceholder: 'Add a subtask...',
+        comments: 'Comments',
+        addCommentPlaceholder: 'Write a comment...',
+        post: 'Post',
+        deleteTask: 'Delete Task',
+        today: 'Today',
+        newEvent: 'New Event',
+        eventTitle: 'Event title...',
+        recurrence: 'Repeat',
+        rec_NONE: 'No Repeat',
+        rec_DAILY: 'Daily',
+        rec_WEEKLY: 'Weekly',
+        rec_MONTHLY: 'Monthly',
+        createEvent: 'Save Event',
+        agendaFor: 'Agenda',
+        noEventsDay: 'No events or due tasks on this day.',
+        habitsTitle: 'Habits',
+        newHabitPlaceholder: 'Habit name (e.g., Read 20 mins)...',
+        targetPerDay: 'Target/day',
+        createHabit: 'Add Habit',
+        checkInToday: 'Check In',
+        checkedIn: 'Done Today',
+        currentStreak: 'Streak',
+        longestStreak: 'Best',
+        rate30d: '30d Rate',
+        pomodoroTitle: 'Pomodoro Focus',
+        mode_FOCUS: 'Focus',
+        mode_SHORT_BREAK: 'Short Break',
+        mode_LONG_BREAK: 'Long Break',
+        linkTask: 'Linked Task',
+        noLinkedTask: '— No specific task —',
+        start: 'Start',
+        pause: 'Pause',
+        reset: 'Reset',
+        completeSave: 'Finish & Log',
+        recentSessions: 'Recent Sessions',
+        noSessions: 'No focus sessions logged yet.',
+        minutes: 'min',
+        notesTitle: 'Markdown Notes',
+        searchNotes: 'Search notes...',
+        newNote: 'New Note',
+        editMode: 'Write',
+        previewMode: 'Preview',
+        pin: 'Pin',
+        unpin: 'Unpin',
+        delete: 'Delete',
+        noteTitlePlaceholder: 'Note title...',
+        noteContentPlaceholder: 'Write in Markdown (# Heading, **bold**, - list, `code`)...',
+        noNotes: 'No notes found.',
+        statsTitle: 'Statistics',
+        completionRate: 'Completion',
+        tasksCompleted: 'Completed',
+        overdueTasks: 'Overdue',
+        focusMinutes: 'Focus Time',
+        habitCheckins7d: '7d Habits',
+        velocity7d: '7-Day Completion Velocity',
+        tasksByPriority: 'Tasks by Priority',
+        dataBackup: 'JSON Backup & Restore',
+        exportJson: 'Export JSON',
+        importJson: 'Import JSON',
+        notificationsTitle: 'Notifications',
+        markAllRead: 'Mark All Read',
+        markRead: 'Read',
+        noNotifications: 'You are all caught up!',
+        moreMenu: 'More & Tools',
+        sharedLists: 'Shared Lists',
+        save: 'Save',
+        close: 'Close',
+        toastSynced: 'Workspace synced & saved locally.',
+        toastOffline: 'Offline mode — saved locally.',
+        toastTaskAdded: 'Task created.',
+        toastListAdded: 'List created.',
+        toastInvited: 'Collaborator invited.',
+        toastEventAdded: 'Event added.',
+        toastHabitAdded: 'Habit created.',
+        toastPomodoroSaved: 'Focus session saved!',
+        toastExported: 'Workspace exported.',
+        toastImported: 'Workspace imported!',
+        toastImportErr: 'Invalid JSON file.',
+        weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+        months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+      },
+      ar: {
+        offlineSuite: 'بدون إنترنت',
+        desktop: 'حاسوب',
+        phone: 'هاتف',
+        switchToDesktop: 'عرض الحاسوب',
+        switchToPhone: 'عرض الهاتف',
+        workspace: 'مساحة العمل',
+        lists: 'القوائم',
+        allLists: 'الكل',
+        add: 'إضافة',
+        newList: '+ قائمة',
+        synced: 'متزامن',
+        offlineMode: 'غير متصل',
+        syncing: 'مزامنة...',
+        nav_tasks: 'المهام',
+        nav_calendar: 'التقويم',
+        nav_habits: 'العادات',
+        nav_pomodoro: 'بومودورو',
+        nav_notes: 'الملاحظات',
+        nav_stats: 'الإحصائيات',
+        nav_notifications: 'الإشعارات',
+        nav_more: 'المزيد',
+        shareList: 'مشاركة القائمة',
+        invite: 'دعوة',
+        collaborators: 'المتعاونون',
+        noCollaborators: 'لا يوجد متعاونون بعد.',
+        owner: 'المالك (أنت)',
+        remove: 'إزالة',
+        quickAddPlaceholder: 'أضف مهمة جديدة...',
+        priority_NONE: 'بدون أولوية',
+        priority_LOW: 'منخفضة',
+        priority_MEDIUM: 'متوسطة',
+        priority_HIGH: 'عالية',
+        priority_URGENT: 'عاجلة',
+        tagsPlaceholder: 'وسوم (مفصولة بفاصلة)',
+        addTask: 'إضافة مهمة',
+        filterAll: 'الكل',
+        filterActive: 'النشطة',
+        filterCompleted: 'المكتملة',
+        searchTasks: 'ابحث في المهام...',
+        noTasksTitle: 'كل شيء منجز!',
+        noTasksDesc: 'لا توجد مهام في هذا العرض.',
+        overdue: 'متأخرة',
+        selectTaskPrompt: 'اختر مهمة لعرض التفاصيل والمهام الفرعية والتعليقات.',
+        title: 'العنوان',
+        description: 'الوصف',
+        descPlaceholder: 'أضف تفاصيل أو ملاحظات...',
+        dueDate: 'تاريخ الاستحقاق',
+        priority: 'الأولوية',
+        subtasks: 'المهام الفرعية',
+        addSubtaskPlaceholder: 'أضف مهمة فرعية...',
+        comments: 'التعليقات',
+        addCommentPlaceholder: 'اكتب تعليقاً...',
+        post: 'نشر',
+        deleteTask: 'حذف المهمة',
+        today: 'اليوم',
+        newEvent: 'حدث جديد',
+        eventTitle: 'عنوان الحدث...',
+        recurrence: 'التكرار',
+        rec_NONE: 'بدون تكرار',
+        rec_DAILY: 'يومياً',
+        rec_WEEKLY: 'أسبوعياً',
+        rec_MONTHLY: 'شهرياً',
+        createEvent: 'حفظ الحدث',
+        agendaFor: 'جدول اليوم',
+        noEventsDay: 'لا توجد أحداث أو مهام في هذا اليوم.',
+        habitsTitle: 'العادات',
+        newHabitPlaceholder: 'اسم العادة (مثل: قراءة 20 دقيقة)...',
+        targetPerDay: 'الهدف/يوم',
+        createHabit: 'إضافة عادة',
+        checkInToday: 'تسجيل اليوم',
+        checkedIn: 'مكتملة اليوم',
+        currentStreak: 'السلسلة',
+        longestStreak: 'الأطول',
+        rate30d: 'معدل 30 يوم',
+        pomodoroTitle: 'مؤقت بومودورو',
+        mode_FOCUS: 'تركيز',
+        mode_SHORT_BREAK: 'استراحة قصيرة',
+        mode_LONG_BREAK: 'استراحة طويلة',
+        linkTask: 'ربط بمهمة',
+        noLinkedTask: '— بدون مهمة محددة —',
+        start: 'بدء',
+        pause: 'إيقاف مؤقت',
+        reset: 'إعادة ضبط',
+        completeSave: 'إنهاء وحفظ',
+        recentSessions: 'الجلسات الأخيرة',
+        noSessions: 'لم يتم تسجيل جلسات بعد.',
+        minutes: 'دقيقة',
+        notesTitle: 'ملاحظات Markdown',
+        searchNotes: 'ابحث في الملاحظات...',
+        newNote: 'ملاحظة جديدة',
+        editMode: 'كتابة',
+        previewMode: 'معاينة',
+        pin: 'تثبيت',
+        unpin: 'إلغاء التثبيت',
+        delete: 'حذف',
+        noteTitlePlaceholder: 'عنوان الملاحظة...',
+        noteContentPlaceholder: 'اكتب بصيغة Markdown (# عنوان، **عريض**، - قائمة)...',
+        noNotes: 'لا توجد ملاحظات.',
+        statsTitle: 'الإحصائيات',
+        completionRate: 'الإنجاز',
+        tasksCompleted: 'المكتملة',
+        overdueTasks: 'المتأخرة',
+        focusMinutes: 'وقت التركيز',
+        habitCheckins7d: 'عادات 7 أيام',
+        velocity7d: 'سرعة الإنجاز (7 أيام)',
+        tasksByPriority: 'المهام حسب الأولوية',
+        dataBackup: 'النسخ الاحتياطي JSON',
+        exportJson: 'تصدير JSON',
+        importJson: 'استيراد JSON',
+        notificationsTitle: 'الإشعارات',
+        markAllRead: 'تحديد الكل كمقروء',
+        markRead: 'مقروء',
+        noNotifications: 'لا توجد إشعارات جديدة!',
+        moreMenu: 'المزيد والأدوات',
+        sharedLists: 'القوائم المشتركة',
+        save: 'حفظ',
+        close: 'إغلاق',
+        toastSynced: 'تمت المزامنة والحفظ محلياً.',
+        toastOffline: 'وضع عدم الاتصال — محفوظ محلياً.',
+        toastTaskAdded: 'تمت إضافة المهمة.',
+        toastListAdded: 'تم إنشاء القائمة.',
+        toastInvited: 'تمت دعوة المتعاون.',
+        toastEventAdded: 'تمت إضافة الحدث.',
+        toastHabitAdded: 'تم إنشاء العادة.',
+        toastPomodoroSaved: 'تم حفظ جلسة التركيز!',
+        toastExported: 'تم تصدير البيانات.',
+        toastImported: 'تم استيراد البيانات!',
+        toastImportErr: 'ملف JSON غير صالح.',
+        weekdays: ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'],
+        months: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'],
+      }
+    };
+
+    function t(key) {
+      return I18N[state.settings.lang]?.[key] ?? I18N.en[key] ?? key;
+    }
+
+    // =========================================================================
+    // 2. SHARED REACTIVE STORE (localStorage: taskflow_suite_state_v2)
+    // =========================================================================
+    const STORAGE_KEY = 'taskflow_suite_state_v2';
+
+    function uid() {
+      return 'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    }
+
+    function todayISO(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function createStarterState() {
+      const today = todayISO(0);
+      const yesterday = todayISO(-1);
+      const twoDaysAgo = todayISO(-2);
+      const tomorrow = todayISO(1);
+
+      return {
+        settings: {
+          lang: 'en',
+          theme: window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+        },
+        lists: [
+          { id: 'list_inbox', name: 'Inbox', color: '#4f46e5', isInbox: true, collaborators: [] },
+          { id: 'list_work', name: 'Work', color: '#06b6d4', isInbox: false, collaborators: [{ email: 'sara@taskflow.app', role: 'EDITOR' }] },
+          { id: 'list_personal', name: 'Personal', color: '#10b981', isInbox: false, collaborators: [] },
+        ],
+        tasks: [
+          {
+            id: 'task_1',
+            listId: 'list_work',
+            title: 'Finalize Dual-Frontend Offline Sync Review',
+            description: 'Verify shared localStorage state across Desktop and Phone frontends.',
+            priority: 'URGENT',
+            dueDate: today,
+            tags: ['sync', 'mobile'],
+            completed: false,
+            completedAt: null,
+            subtasks: [
+              { id: 'st_1', title: 'Test bottom sheet navigation on phone', done: true },
+              { id: 'st_2', title: 'Verify RTL Arabic layout', done: false },
+            ],
+            comments: [
+              { id: 'c_1', author: 'You', text: 'Changes sync instantly between Phone & Desktop views!', createdAt: new Date(Date.now() - 3600000).toISOString() }
+            ],
+            createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
+          },
+          {
+            id: 'task_2',
+            listId: 'list_inbox',
+            title: 'Prepare Weekly Sprint Demo',
+            description: 'Showcase Pomodoro timer, recurring calendar events, and habits.',
+            priority: 'HIGH',
+            dueDate: tomorrow,
+            tags: ['demo'],
+            completed: false,
+            completedAt: null,
+            subtasks: [{ id: 'st_3', title: 'Record quick walkthrough', done: false }],
+            comments: [],
+            createdAt: new Date(Date.now() - 86400000).toISOString(),
+          },
+          {
+            id: 'task_3',
+            listId: 'list_personal',
+            title: 'Evening 5km Run & Mobility',
+            description: '',
+            priority: 'MEDIUM',
+            dueDate: yesterday,
+            tags: ['health'],
+            completed: false,
+            completedAt: null,
+            subtasks: [],
+            comments: [],
+            createdAt: new Date(Date.now() - 86400000 * 3).toISOString(),
+          },
+          {
+            id: 'task_4',
+            listId: 'list_work',
+            title: 'Deploy Production Migrations',
+            description: 'PostgreSQL CHECK constraints and GIN index verified.',
+            priority: 'LOW',
+            dueDate: yesterday,
+            tags: ['devops'],
+            completed: true,
+            completedAt: new Date(Date.now() - 43200000).toISOString(),
+            subtasks: [],
+            comments: [],
+            createdAt: new Date(Date.now() - 86400000 * 4).toISOString(),
+          }
+        ],
+        events: [
+          { id: 'ev_1', title: 'Weekly Team Sync', startDate: today, startTime: '10:00', endTime: '11:00', recurrence: 'WEEKLY', color: '#4f46e5' },
+          { id: 'ev_2', title: 'Daily Standup', startDate: yesterday, startTime: '09:15', endTime: '09:30', recurrence: 'DAILY', color: '#10b981' },
+        ],
+        habits: [
+          { id: 'hab_1', name: 'Deep Work (60m)', color: '#4f46e5', targetCount: 1, logs: { [twoDaysAgo]: 1, [yesterday]: 1, [today]: 1 } },
+          { id: 'hab_2', name: 'Read 20 Pages', color: '#10b981', targetCount: 1, logs: { [twoDaysAgo]: 1, [yesterday]: 1 } },
+        ],
+        pomodoroSessions: [
+          { id: 'pom_1', mode: 'FOCUS', durationMinutes: 25, taskId: 'task_1', completedAt: new Date(Date.now() - 7200000).toISOString() }
+        ],
+        notes: [
+          {
+            id: 'note_1',
+            title: 'Welcome to Dual-Frontend TaskFlow',
+            content: '# Dual-Frontend Architecture\n\nSwitch seamlessly between **Desktop** and **Phone** views.\n\n- Both frontends share `taskflow_suite_state_v2` in real time.\n- Full **English (LTR)** & **Arabic (RTL)** support.\n- Works 100% offline.',
+            pinned: true,
+            updatedAt: new Date().toISOString()
+          }
+        ],
+        notifications: [
+          { id: 'notif_1', title: 'Welcome to TaskFlow!', body: 'Try switching between Desktop and Phone frontends in the header.', read: false, createdAt: new Date().toISOString() }
+        ]
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createStarterState();
+        const parsed = JSON.parse(raw);
+        if (!parsed.lists || !parsed.tasks) return createStarterState();
+        return parsed;
+      } catch {
+        return createStarterState();
+      }
+    }
+
+    let state = loadState();
+
+    // Shared UI runtime state
+    let ui = {
+      viewMode: window.innerWidth < 768 ? 'phone' : 'desktop',
+      manualViewOverride: false,
+      activeTab: 'tasks', // tasks | calendar | habits | pomodoro | notes | stats | notifications
+      selectedListId: 'ALL',
+      taskFilter: 'ALL',
+      taskSearch: '',
+      selectedTaskId: state.tasks[0]?.id || null,
+      newListColor: '#4f46e5',
+      showNewListForm: false,
+      shareListId: null,
+      // Calendar
+      calYear: new Date().getFullYear(),
+      calMonth: new Date().getMonth(),
+      calSelectedDate: todayISO(0),
+      // Notes
+      noteSearch: '',
+      selectedNoteId: state.notes[0]?.id || null,
+      notePreview: false,
+      // Pomodoro
+      pomoMode: 'FOCUS',
+      pomoSecondsLeft: 25 * 60,
+      pomoRunning: false,
+      pomoInterval: null,
+      pomoTaskId: '',
+      // Phone Bottom Sheets: null | 'more' | 'composer' | 'taskDetail' | 'noteEditor' | 'newList'
+      phoneSheet: null,
+      isSyncing: false,
+    };
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    }
+
+    function addNotification(title, body) {
+      state.notifications.unshift({ id: uid(), title, body, read: false, createdAt: new Date().toISOString() });
+      saveState();
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900';
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium fade-in ${colors}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.2s'; setTimeout(() => el.remove(), 220); }, 2500);
+    }
+
+    // =========================================================================
+    // 3. GLOBAL ACTIONS (SHARED BY BOTH FRONTENDS)
+    // =========================================================================
+    function setViewMode(mode) {
+      ui.viewMode = mode;
+      ui.manualViewOverride = true;
+      ui.phoneSheet = null;
+      renderApp();
+    }
+
+    function toggleTheme() {
+      state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+      saveState();
+      applyThemeAndLang();
+      renderApp();
+    }
+
+    function toggleLanguage() {
+      state.settings.lang = state.settings.lang === 'en' ? 'ar' : 'en';
+      saveState();
+      applyThemeAndLang();
+      renderApp();
+    }
+
+    function applyThemeAndLang() {
+      document.documentElement.classList.toggle('dark', state.settings.theme === 'dark');
+      const isAr = state.settings.lang === 'ar';
+      document.documentElement.lang = isAr ? 'ar' : 'en';
+      document.documentElement.dir = isAr ? 'rtl' : 'ltr';
+      document.querySelectorAll('#share-modal [data-i18n]').forEach(el => {
+        el.textContent = t(el.getAttribute('data-i18n'));
+      });
+    }
+
+    function triggerManualSync() {
+      ui.isSyncing = true;
+      renderApp();
+      saveState();
+      setTimeout(() => {
+        ui.isSyncing = false;
+        renderApp();
+        showToast(navigator.onLine ? t('toastSynced') : t('toastOffline'));
+      }, 450);
+    }
+
+    function setActiveTab(tab) {
+      ui.activeTab = tab;
+      ui.phoneSheet = null;
+      renderApp();
+    }
+
+    function selectList(listId) {
+      ui.selectedListId = listId;
+      ui.activeTab = 'tasks';
+      renderApp();
+    }
+
+    function createList(name, color) {
+      if (!name.trim()) return;
+      const list = { id: uid(), name: name.trim(), color: color || '#4f46e5', isInbox: false, collaborators: [] };
+      state.lists.push(list);
+      ui.selectedListId = list.id;
+      ui.showNewListForm = false;
+      ui.phoneSheet = null;
+      saveState();
+      renderApp();
+      showToast(t('toastListAdded'));
+    }
+
+    function deleteList(listId, e) {
+      if (e) e.stopPropagation();
+      const list = state.lists.find(l => l.id === listId);
+      if (!list || list.isInbox) return;
+      state.lists = state.lists.filter(l => l.id !== listId);
+      state.tasks = state.tasks.filter(tk => tk.listId !== listId);
+      if (ui.selectedListId === listId) ui.selectedListId = 'ALL';
+      saveState();
+      renderApp();
+    }
+
+    function createTask({ title, listId, priority, dueDate, tagsRaw }) {
+      if (!title.trim()) return;
+      const targetList = listId && listId !== 'ALL' ? listId : 'list_inbox';
+      const tags = (tagsRaw || '').split(',').map(s => s.trim()).filter(Boolean);
+      const task = {
+        id: uid(),
+        listId: targetList,
+        title: title.trim(),
+        description: '',
+        priority: priority || 'NONE',
+        dueDate: dueDate || null,
+        tags,
+        completed: false,
+        completedAt: null,
+        subtasks: [],
+        comments: [],
+        createdAt: new Date().toISOString(),
+      };
+      state.tasks.unshift(task);
+      ui.selectedTaskId = task.id;
+      ui.phoneSheet = null;
+      saveState();
+      renderApp();
+      showToast(t('toastTaskAdded'));
+    }
+
+    function toggleTaskComplete(id, e) {
+      if (e) e.stopPropagation();
+      const tk = state.tasks.find(x => x.id === id);
+      if (!tk) return;
+      tk.completed = !tk.completed;
+      tk.completedAt = tk.completed ? new Date().toISOString() : null;
+      saveState();
+      renderApp();
+    }
+
+    function updateTaskField(id, field, val) {
+      const tk = state.tasks.find(x => x.id === id);
+      if (!tk) return;
+      tk[field] = val;
+      saveState();
+      if (field === 'priority' || field === 'dueDate' || field === 'title') renderApp();
+    }
+
+    function deleteTask(id) {
+      state.tasks = state.tasks.filter(x => x.id !== id);
+      if (ui.selectedTaskId === id) ui.selectedTaskId = state.tasks[0]?.id || null;
+      if (ui.phoneSheet === 'taskDetail') ui.phoneSheet = null;
+      saveState();
+      renderApp();
+    }
+
+    function addSubtask(taskId, title) {
+      const tk = state.tasks.find(x => x.id === taskId);
+      if (!tk || !title.trim()) return;
+      tk.subtasks = tk.subtasks || [];
+      tk.subtasks.push({ id: uid(), title: title.trim(), done: false });
+      saveState();
+      renderApp();
+    }
+
+    function toggleSubtask(taskId, subId) {
+      const tk = state.tasks.find(x => x.id === taskId);
+      const st = tk?.subtasks?.find(s => s.id === subId);
+      if (st) { st.done = !st.done; saveState(); renderApp(); }
+    }
+
+    function deleteSubtask(taskId, subId) {
+      const tk = state.tasks.find(x => x.id === taskId);
+      if (tk) { tk.subtasks = tk.subtasks.filter(s => s.id !== subId); saveState(); renderApp(); }
+    }
+
+    function addComment(taskId, text) {
+      const tk = state.tasks.find(x => x.id === taskId);
+      if (!tk || !text.trim()) return;
+      tk.comments = tk.comments || [];
+      tk.comments.push({ id: uid(), author: 'You', text: text.trim(), createdAt: new Date().toISOString() });
+      saveState();
+      renderApp();
+    }
+
+    // Calendar helpers
+    function getExpandedEventsForRange(startISO, endISO) {
+      const [sy, sm, sd] = startISO.split('-').map(Number);
+      const [ey, em, ed] = endISO.split('-').map(Number);
+      const rangeStart = new Date(sy, sm - 1, sd);
+      const rangeEnd = new Date(ey, em - 1, ed);
+      const map = {};
+
+      state.events.forEach(ev => {
+        const [evy, evm, evd] = ev.startDate.split('-').map(Number);
+        const evStart = new Date(evy, evm - 1, evd);
+        for (let cur = new Date(rangeStart); cur <= rangeEnd; cur.setDate(cur.getDate() + 1)) {
+          if (cur < evStart) continue;
+          let match = false;
+          if (ev.recurrence === 'NONE') match = cur.getTime() === evStart.getTime();
+          else if (ev.recurrence === 'DAILY') match = true;
+          else if (ev.recurrence === 'WEEKLY') match = cur.getDay() === evStart.getDay();
+          else if (ev.recurrence === 'MONTHLY') match = cur.getDate() === evStart.getDate();
+          if (match) {
+            const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+            map[iso] = map[iso] || [];
+            map[iso].push(ev);
+          }
+        }
+      });
+      return map;
+    }
+
+    function createEvent({ title, startDate, startTime, endTime, recurrence, color }) {
+      if (!title.trim()) return;
+      state.events.push({
+        id: uid(),
+        title: title.trim(),
+        startDate: startDate || ui.calSelectedDate,
+        startTime: startTime || '09:00',
+        endTime: endTime || '10:00',
+        recurrence: recurrence || 'NONE',
+        color: color || '#4f46e5',
+      });
+      ui.phoneSheet = null;
+      saveState();
+      renderApp();
+      showToast(t('toastEventAdded'));
+    }
+
+    function deleteEvent(id) {
+      state.events = state.events.filter(ev => ev.id !== id);
+      saveState();
+      renderApp();
+    }
+
+    // Habits helpers
+    function computeHabitMetrics(habit) {
+      const logs = habit.logs || {};
+      const target = habit.targetCount || 1;
+      const isDone = (iso) => (logs[iso] || 0) >= target;
+      let current = 0;
+      let offset = isDone(todayISO(0)) ? 0 : -1;
+      while (isDone(todayISO(offset))) { current++; offset--; }
+      let longest = 0, run = 0, last30Hits = 0;
+      for (let i = -89; i <= 0; i++) {
+        if (isDone(todayISO(i))) { run++; if (run > longest) longest = run; if (i >= -29) last30Hits++; }
+        else run = 0;
+      }
+      return { current, longest, rate30: Math.round((last30Hits / 30) * 100) };
+    }
+
+    function createHabit({ name, targetCount, color }) {
+      if (!name.trim()) return;
+      state.habits.push({ id: uid(), name: name.trim(), targetCount: Math.max(1, Number(targetCount) || 1), color: color || '#10b981', logs: {} });
+      ui.phoneSheet = null;
+      saveState();
+      renderApp();
+      showToast(t('toastHabitAdded'));
+    }
+
+    function checkInHabitToday(habitId) {
+      const h = state.habits.find(x => x.id === habitId);
+      if (!h) return;
+      const today = todayISO(0);
+      h.logs = h.logs || {};
+      h.logs[today] = (h.logs[today] || 0) + 1;
+      if (h.logs[today] === h.targetCount) addNotification('Habit Completed', `Completed "${h.name}" today!`);
+      saveState();
+      renderApp();
+    }
+
+    function toggleHabitDay(habitId, iso) {
+      const h = state.habits.find(x => x.id === habitId);
+      if (!h) return;
+      h.logs = h.logs || {};
+      h.logs[iso] = (h.logs[iso] || 0) >= h.targetCount ? 0 : h.targetCount;
+      saveState();
+      renderApp();
+    }
+
+    function deleteHabit(id) {
+      state.habits = state.habits.filter(h => h.id !== id);
+      saveState();
+      renderApp();
+    }
+
+    // Pomodoro helpers
+    const POMO_DURATIONS = { FOCUS: 25 * 60, SHORT_BREAK: 5 * 60, LONG_BREAK: 15 * 60 };
+
+    function playChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(783.99, ctx.currentTime + 0.25);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.8);
+      } catch {}
+    }
+
+    function setPomoMode(mode) {
+      clearInterval(ui.pomoInterval);
+      ui.pomoRunning = false;
+      ui.pomoMode = mode;
+      ui.pomoSecondsLeft = POMO_DURATIONS[mode];
+      renderApp();
+    }
+
+    function togglePomoTimer() {
+      if (ui.pomoRunning) {
+        clearInterval(ui.pomoInterval);
+        ui.pomoRunning = false;
+      } else {
+        ui.pomoRunning = true;
+        ui.pomoInterval = setInterval(() => {
+          ui.pomoSecondsLeft--;
+          if (ui.pomoSecondsLeft <= 0) { completePomoSession(); return; }
+          updatePomoLiveElements();
+        }, 1000);
+      }
+      renderApp();
+    }
+
+    function resetPomoTimer() {
+      clearInterval(ui.pomoInterval);
+      ui.pomoRunning = false;
+      ui.pomoSecondsLeft = POMO_DURATIONS[ui.pomoMode];
+      renderApp();
+    }
+
+    function completePomoSession() {
+      clearInterval(ui.pomoInterval);
+      ui.pomoRunning = false;
+      const total = POMO_DURATIONS[ui.pomoMode];
+      const mins = Math.max(1, Math.round(Math.max(60, total - ui.pomoSecondsLeft) / 60));
+      state.pomodoroSessions.unshift({ id: uid(), mode: ui.pomoMode, durationMinutes: mins, taskId: ui.pomoTaskId || null, completedAt: new Date().toISOString() });
+      playChime();
+      addNotification('Pomodoro Completed', `Logged ${mins} min (${t('mode_' + ui.pomoMode)}) session.`);
+      ui.pomoSecondsLeft = POMO_DURATIONS[ui.pomoMode];
+      saveState();
+      renderApp();
+      showToast(t('toastPomodoroSaved'));
+    }
+
+    function updatePomoLiveElements() {
+      const mins = String(Math.floor(ui.pomoSecondsLeft / 60)).padStart(2, '0');
+      const secs = String(ui.pomoSecondsLeft % 60).padStart(2, '0');
+      document.querySelectorAll('.pomo-time-live').forEach(el => el.textContent = `${mins}:${secs}`);
+      const total = POMO_DURATIONS[ui.pomoMode];
+      document.querySelectorAll('.pomo-ring-live').forEach(ring => {
+        const r = Number(ring.getAttribute('r') || 100);
+        const c = 2 * Math.PI * r;
+        ring.style.strokeDashoffset = String(c * (1 - ui.pomoSecondsLeft / total));
+      });
+    }
+
+    // Notes helpers
+    function renderMarkdown(md) {
+      return escapeHtml(md || '')
+        .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+        .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+        .replace(/^# (.+)$/gm, '<h1>$1</h1>')
+        .replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>')
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/^- (.+)$/gm, '<ul><li>$1</li></ul>')
+        .replace(/<\/ul>\n<ul>/g, '')
+        .replace(/\n/g, '<br/>');
+    }
+
+    function createNote(openSheet = false) {
+      const note = { id: uid(), title: 'Untitled Note', content: '', pinned: false, updatedAt: new Date().toISOString() };
+      state.notes.unshift(note);
+      ui.selectedNoteId = note.id;
+      ui.notePreview = false;
+      if (openSheet) ui.phoneSheet = 'noteEditor';
+      saveState();
+      renderApp();
+    }
+
+    function updateNoteField(id, field, val) {
+      const n = state.notes.find(x => x.id === id);
+      if (n) { n[field] = val; n.updatedAt = new Date().toISOString(); saveState(); }
+    }
+
+    function togglePinNote(id) {
+      const n = state.notes.find(x => x.id === id);
+      if (n) { n.pinned = !n.pinned; saveState(); renderApp(); }
+    }
+
+    function deleteNote(id) {
+      state.notes = state.notes.filter(x => x.id !== id);
+      ui.selectedNoteId = state.notes[0]?.id || null;
+      if (ui.phoneSheet === 'noteEditor') ui.phoneSheet = null;
+      saveState();
+      renderApp();
+    }
+
+    // Backup & Notifications helpers
+    function exportWorkspaceJSON() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `taskflow-backup-${todayISO(0)}.json`; a.click();
+      URL.revokeObjectURL(url);
+      showToast(t('toastExported'));
+    }
+
+    function triggerImportJSON() {
+      document.getElementById('global-import-input').click();
+    }
+
+    function importWorkspaceJSON(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!Array.isArray(parsed.lists) || !Array.isArray(parsed.tasks)) throw new Error('Invalid');
+          state = parsed;
+          saveState();
+          applyThemeAndLang();
+          renderApp();
+          showToast(t('toastImported'));
+        } catch {
+          showToast(t('toastImportErr'), 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    }
+
+    function markNotificationRead(id) {
+      const n = state.notifications.find(x => x.id === id);
+      if (n) { n.read = true; saveState(); renderApp(); }
+    }
+
+    function markAllNotificationsRead() {
+      state.notifications.forEach(n => { n.read = true; });
+      saveState();
+      renderApp();
+    }
+
+    // Share Modal helpers
+    function openShareModal(listId) {
+      ui.shareListId = listId;
+      const list = state.lists.find(l => l.id === listId);
+      if (!list) return;
+      document.getElementById('share-modal-list-name').textContent = list.name;
+      renderCollaboratorsList();
+      const modal = document.getElementById('share-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeShareModal() {
+      const modal = document.getElementById('share-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function renderCollaboratorsList() {
+      const list = state.lists.find(l => l.id === ui.shareListId);
+      const el = document.getElementById('collab-list');
+      if (!list) return;
+      const ownerRow = `<div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs"><span class="font-medium">${t('owner')}</span><span class="px-2 py-0.5 rounded-md bg-brand-100 dark:bg-brand-600/30 text-brand-700 dark:text-brand-200 font-semibold">OWNER</span></div>`;
+      if (!list.collaborators.length) {
+        el.innerHTML = ownerRow + `<p class="text-xs text-slate-400 text-center py-3">${t('noCollaborators')}</p>`;
+        return;
+      }
+      el.innerHTML = ownerRow + list.collaborators.map(c => `
+        <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs">
+          <span class="truncate font-medium">${escapeHtml(c.email)}</span>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 font-semibold">${c.role}</span>
+            <button onclick="removeCollaborator('${escapeHtml(c.email)}')" class="text-rose-500 hover:underline">${t('remove')}</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function handleInviteCollaborator(e) {
+      e.preventDefault();
+      const emailEl = document.getElementById('collab-email');
+      const role = document.getElementById('collab-role').value;
+      const email = emailEl.value.trim().toLowerCase();
+      const list = state.lists.find(l => l.id === ui.shareListId);
+      if (!list || !email) return;
+      const existing = list.collaborators.find(c => c.email === email);
+      if (existing) existing.role = role; else list.collaborators.push({ email, role });
+      emailEl.value = '';
+      addNotification('List Shared', `Invited ${email} (${role}) to "${list.name}".`);
+      renderCollaboratorsList();
+      renderApp();
+      showToast(t('toastInvited'));
+    }
+
+    function removeCollaborator(email) {
+      const list = state.lists.find(l => l.id === ui.shareListId);
+      if (!list) return;
+      list.collaborators = list.collaborators.filter(c => c.email !== email);
+      saveState();
+      renderCollaboratorsList();
+      renderApp();
+    }
+
+    // Shared Priority Styles & Filtered Tasks
+    const PRIORITY_BADGES = {
+      NONE: 'hidden',
+      LOW: 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border-sky-200 dark:border-sky-800',
+      MEDIUM: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+      HIGH: 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300 border-orange-200 dark:border-orange-800',
+      URGENT: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+    };
+
+    function getFilteredTasks() {
+      return state.tasks.filter(tk => {
+        if (ui.selectedListId !== 'ALL' && tk.listId !== ui.selectedListId) return false;
+        if (ui.taskFilter === 'ACTIVE' && tk.completed) return false;
+        if (ui.taskFilter === 'COMPLETED' && !tk.completed) return false;
+        if (ui.taskSearch) {
+          const q = ui.taskSearch.toLowerCase();
+          if (!tk.title.toLowerCase().includes(q) && !(tk.description || '').toLowerCase().includes(q) && !(tk.tags || []).some(tg => tg.toLowerCase().includes(q))) return false;
+        }
+        return true;
+      });
+    }
+
+    // =========================================================================
+    // 4. DEDICATED PHONE FRONTEND (NATIVE MOBILE APP UX)
+    // =========================================================================
+    function renderPhoneFrontend() {
+      const unread = state.notifications.filter(n => !n.read).length;
+      const online = navigator.onLine;
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const showFab = ['tasks', 'calendar', 'habits', 'notes'].includes(ui.activeTab);
+
+      const phoneHeaderTitle = t('nav_' + ui.activeTab);
+
+      const phoneInner = `
+        <div class="phone-frame relative bg-slate-50 dark:bg-slate-950 flex flex-col overflow-hidden mx-auto">
+          <!-- Simulated Mobile Status Bar (Hidden on actual mobile < 768px) -->
+          <div class="hidden md:flex items-center justify-between px-6 pt-2.5 pb-1 text-[11px] font-semibold bg-white dark:bg-slate-900 select-none shrink-0">
+            <span>${nowTime}</span>
+            <div class="w-20 h-4 rounded-full bg-slate-900 dark:bg-black"></div>
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+              <span>${online ? '5G' : 'OFF'}</span>
+            </div>
+          </div>
+
+          <!-- Sticky Mobile Header -->
+          <header class="shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between z-20">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="w-7 h-7 rounded-lg bg-brand-600 text-white flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+              </div>
+              <h1 class="font-bold text-base truncate">${phoneHeaderTitle}</h1>
+              <button onclick="triggerManualSync()" class="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                ui.isSyncing ? 'bg-brand-50 text-brand-700 dark:bg-brand-600/20 dark:text-brand-200' :
+                online ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' :
+                'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+              }">
+                <span class="w-1.5 h-1.5 rounded-full ${ui.isSyncing ? 'bg-brand-600 animate-ping' : online ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+                <span>${ui.isSyncing ? t('syncing') : online ? t('synced') : t('offlineMode')}</span>
+              </button>
+            </div>
+            <div class="flex items-center gap-1">
+              <button onclick="setActiveTab('notifications')" class="relative p-2 rounded-xl text-slate-600 dark:text-slate-300 active:bg-slate-100 dark:active:bg-slate-800">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+                ${unread > 0 ? `<span class="absolute top-1 end-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">${unread}</span>` : ''}
+              </button>
+              <button onclick="toggleLanguage()" class="px-2 py-1 rounded-lg text-[11px] font-bold border border-slate-200 dark:border-slate-700">
+                ${state.settings.lang === 'en' ? 'ع' : 'EN'}
+              </button>
+              <button onclick="toggleTheme()" class="p-1.5 rounded-lg text-slate-600 dark:text-slate-300">
+                ${state.settings.theme === 'dark' ? '☀️' : '🌙'}
+              </button>
+              <button onclick="setViewMode('desktop')" class="hidden sm:inline-flex p-1.5 rounded-lg text-brand-600 hover:bg-brand-50 dark:hover:bg-brand-600/20" title="${t('switchToDesktop')}">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+              </button>
+            </div>
+          </header>
+
+          <!-- Scrollable Mobile Screen Content -->
+          <div class="flex-1 overflow-y-auto px-4 pt-3 pb-24">
+            ${renderPhoneScreenBody()}
+          </div>
+
+          <!-- Ergonomic Floating Action Button (FAB) -->
+          ${showFab ? `
+            <button onclick="openPhoneFab()" class="absolute bottom-20 end-4 z-20 w-14 h-14 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-95 text-white shadow-lg shadow-brand-600/35 flex items-center justify-center transition">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            </button>
+          ` : ''}
+
+          <!-- Fixed Bottom Tab Navigation Bar (5 Tabs) -->
+          <nav class="shrink-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 px-2 pt-1.5 pb-2 md:pb-3 grid grid-cols-5 gap-1 z-20">
+            ${[
+              { id: 'tasks', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
+              { id: 'calendar', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
+              { id: 'habits', icon: 'M13 10V3L4 14h7v7l9-11h-7z' },
+              { id: 'pomodoro', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
+              { id: 'more', icon: 'M4 6h16M4 12h16M4 18h16' },
+            ].map(tab => {
+              const isMoreActive = tab.id === 'more' && (ui.phoneSheet === 'more' || ['notes', 'stats', 'notifications'].includes(ui.activeTab));
+              const active = ui.activeTab === tab.id || isMoreActive;
+              const onClick = tab.id === 'more' ? "ui.phoneSheet = ui.phoneSheet === 'more' ? null : 'more'; renderApp();" : `setActiveTab('${tab.id}')`;
+              return `
+                <button onclick="${onClick}" class="flex flex-col items-center justify-center py-1 rounded-xl transition ${active ? 'text-brand-600 dark:text-brand-400' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'}">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="${active ? '2.2' : '1.8'}" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${tab.icon}"/></svg>
+                  <span class="text-[10px] font-semibold mt-0.5">${t('nav_' + tab.id)}</span>
+                </button>
+              `;
+            }).join('')}
+          </nav>
+
+          <!-- Home Bar Indicator (Desktop preview only) -->
+          <div class="hidden md:flex justify-center pb-1.5 bg-white dark:bg-slate-900 shrink-0">
+            <div class="w-28 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></div>
+          </div>
+
+          <!-- Slide-Up Bottom Sheets inside Phone Viewport -->
+          ${renderPhoneBottomSheet()}
+        </div>
+      `;
+
+      // Wrap in centered backdrop with top floating View Switcher when on Desktop/Tablet (>= 768px)
+      return `
+        <div class="w-full h-[100dvh] md:bg-slate-200/80 md:dark:bg-slate-900/95 flex flex-col items-center justify-center md:p-4 overflow-hidden">
+          <!-- Floating Top Bar outside Phone Frame (Desktop/Tablet only) -->
+          <div class="hidden md:flex items-center justify-between w-full max-w-3xl mb-3 px-4 py-2 rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 shadow-sm backdrop-blur">
+            <div class="flex items-center gap-2 text-xs font-semibold">
+              <span class="w-2.5 h-2.5 rounded-full bg-brand-600"></span>
+              <span>TaskFlow</span>
+              <span class="text-slate-400">•</span>
+              <span class="text-brand-600 dark:text-brand-400">${t('switchToPhone')}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
+                <button onclick="setViewMode('desktop')" class="px-3 py-1 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white transition">${t('desktop')}</button>
+                <button onclick="setViewMode('phone')" class="px-3 py-1 rounded-lg bg-brand-600 text-white shadow-xs transition">${t('phone')}</button>
+              </div>
+              <button onclick="toggleLanguage()" class="px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700">${state.settings.lang === 'en' ? 'العربية' : 'English'}</button>
+              <button onclick="toggleTheme()" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs">${state.settings.theme === 'dark' ? '☀️' : '🌙'}</button>
+            </div>
+          </div>
+          ${phoneInner}
+        </div>
+      `;
+    }
+
+    function openPhoneFab() {
+      if (ui.activeTab === 'notes') { createNote(true); return; }
+      ui.phoneSheet = 'composer';
+      renderApp();
+    }
+
+    function renderPhoneScreenBody() {
+      switch (ui.activeTab) {
+        case 'tasks': return renderPhoneTasks();
+        case 'calendar': return renderPhoneCalendar();
+        case 'habits': return renderPhoneHabits();
+        case 'pomodoro': return renderPhonePomodoro();
+        case 'notes': return renderPhoneNotes();
+        case 'stats': return renderPhoneStats();
+        case 'notifications': return renderPhoneNotifications();
+        default: return renderPhoneTasks();
+      }
+    }
+
+    function renderPhoneTasks() {
+      const filtered = getFilteredTasks();
+      const today = todayISO(0);
+      return `
+        <div class="space-y-3 fade-in">
+          <!-- Horizontal Scrollable List Chips -->
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+            <button onclick="selectList('ALL')" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
+              ui.selectedListId === 'ALL' ? 'bg-brand-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+            }">${t('allLists')}</button>
+            ${state.lists.map(l => `
+              <button onclick="selectList('${l.id}')" class="shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
+                ui.selectedListId === l.id ? 'bg-brand-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+              }">
+                <span class="w-2 h-2 rounded-full" style="background-color: ${ui.selectedListId === l.id ? '#fff' : l.color}"></span>
+                <span>${escapeHtml(l.name)}</span>
+              </button>
+            `).join('')}
+            <button onclick="ui.phoneSheet = 'newList'; renderApp();" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border border-dashed border-slate-300 dark:border-slate-700 text-slate-500">${t('newList')}</button>
+          </div>
+
+          <!-- Search & Status Filter -->
+          <div class="flex items-center gap-2">
+            <input type="text" value="${escapeHtml(ui.taskSearch)}" oninput="ui.taskSearch = this.value; renderApp();" placeholder="${t('searchTasks')}" class="flex-1 px-3 py-2 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-600" />
+            <select onchange="ui.taskFilter = this.value; renderApp();" class="px-2.5 py-2 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-medium">
+              <option value="ALL" ${ui.taskFilter === 'ALL' ? 'selected' : ''}>${t('filterAll')}</option>
+              <option value="ACTIVE" ${ui.taskFilter === 'ACTIVE' ? 'selected' : ''}>${t('filterActive')}</option>
+              <option value="COMPLETED" ${ui.taskFilter === 'COMPLETED' ? 'selected' : ''}>${t('filterCompleted')}</option>
+            </select>
+          </div>
+
+          <!-- Touch-Friendly Task Cards (min 48px touch targets) -->
+          <div class="space-y-2.5">
+            ${filtered.length === 0 ? `
+              <div class="text-center py-12 bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
+                <p class="font-semibold text-sm">${t('noTasksTitle')}</p>
+                <p class="text-xs text-slate-400 mt-1">${t('noTasksDesc')}</p>
+              </div>
+            ` : filtered.map(tk => {
+              const isOverdue = tk.dueDate && !tk.completed && tk.dueDate < today;
+              const doneSubs = (tk.subtasks || []).filter(s => s.done).length;
+              return `
+                <div onclick="ui.selectedTaskId = '${tk.id}'; ui.phoneSheet = 'taskDetail'; renderApp();" class="min-h-[60px] p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 active:scale-[0.99] transition flex items-start gap-3 cursor-pointer">
+                  <button onclick="toggleTaskComplete('${tk.id}', event)" class="mt-0.5 w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
+                    tk.completed ? 'bg-brand-600 border-brand-600 text-white' : 'border-slate-300 dark:border-slate-600'
+                  }">
+                    ${tk.completed ? '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+                  </button>
+                  <div class="flex-1 min-w-0">
+                    <div class="text-sm font-semibold leading-snug ${tk.completed ? 'line-through text-slate-400' : ''}">${escapeHtml(tk.title)}</div>
+                    <div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-[11px]">
+                      ${tk.priority !== 'NONE' ? `<span class="px-2 py-0.5 rounded-full border font-semibold text-[10px] ${PRIORITY_BADGES[tk.priority]}">${t('priority_' + tk.priority)}</span>` : ''}
+                      ${tk.dueDate ? `<span class="${isOverdue ? 'text-rose-500 font-semibold' : 'text-slate-400'}">📅 ${tk.dueDate}</span>` : ''}
+                      ${tk.subtasks?.length ? `<span class="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500">✓ ${doneSubs}/${tk.subtasks.length}</span>` : ''}
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPhoneCalendar() {
+      const sel = ui.calSelectedDate;
+      const [sy, sm, sd] = sel.split('-').map(Number);
+      const base = new Date(sy, sm - 1, sd);
+      const weekStart = new Date(base);
+      weekStart.setDate(base.getDate() - base.getDay());
+      const weekDays = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(weekStart); d.setDate(weekStart.getDate() + i);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      });
+      const eventsMap = getExpandedEventsForRange(weekDays[0], weekDays[6]);
+      const dayEvents = eventsMap[sel] || [];
+      const dayTasks = state.tasks.filter(tk => tk.dueDate === sel);
+      const wNames = t('weekdays');
+
+      return `
+        <div class="space-y-4 fade-in">
+          <!-- Week Strip -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3">
+            <div class="flex items-center justify-between mb-2.5">
+              <span class="text-xs font-bold">${sel}</span>
+              <div class="flex gap-1.5">
+                <button onclick="shiftPhoneCalWeek(-7)" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">◀</button>
+                <button onclick="ui.calSelectedDate = todayISO(0); renderApp();" class="px-2.5 py-1 rounded-lg bg-brand-50 dark:bg-brand-600/20 text-brand-700 dark:text-brand-200 text-xs font-semibold">${t('today')}</button>
+                <button onclick="shiftPhoneCalWeek(7)" class="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">▶</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-7 gap-1 text-center">
+              ${weekDays.map((iso, idx) => {
+                const isSel = iso === sel;
+                const hasItems = (eventsMap[iso]?.length || 0) > 0 || state.tasks.some(tk => tk.dueDate === iso);
+                return `
+                  <button onclick="ui.calSelectedDate = '${iso}'; renderApp();" class="py-2 rounded-xl flex flex-col items-center gap-1 transition ${
+                    isSel ? 'bg-brand-600 text-white shadow-sm' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }">
+                    <span class="text-[10px] ${isSel ? 'text-brand-100' : 'text-slate-400'}">${wNames[idx]}</span>
+                    <span class="text-xs font-bold">${Number(iso.slice(8))}</span>
+                    <span class="w-1.5 h-1.5 rounded-full ${hasItems ? (isSel ? 'bg-white' : 'bg-brand-500') : 'bg-transparent'}"></span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Daily Agenda -->
+          <div class="space-y-2.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 px-1">${t('agendaFor')}</h2>
+            ${dayEvents.length === 0 && dayTasks.length === 0 ? `
+              <div class="text-center py-10 bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-400">${t('noEventsDay')}</div>
+            ` : `
+              ${dayEvents.map(ev => `
+                <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-s-4 flex items-center justify-between" style="border-inline-start-color: ${ev.color}">
+                  <div>
+                    <div class="text-sm font-semibold">${escapeHtml(ev.title)}</div>
+                    <div class="text-xs text-slate-400 mt-0.5">${ev.startTime} – ${ev.endTime} ${ev.recurrence !== 'NONE' ? `<span class="ms-1 px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-600/20 text-brand-600 dark:text-brand-300 text-[10px] font-semibold">${t('rec_' + ev.recurrence)}</span>` : ''}</div>
+                  </div>
+                  <button onclick="deleteEvent('${ev.id}')" class="p-2 text-slate-400 hover:text-rose-500">×</button>
+                </div>
+              `).join('')}
+              ${dayTasks.map(tk => `
+                <div onclick="ui.selectedTaskId = '${tk.id}'; ui.phoneSheet = 'taskDetail'; renderApp();" class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center gap-3">
+                  <span class="w-2.5 h-2.5 rounded-full ${tk.completed ? 'bg-emerald-500' : 'bg-brand-600'}"></span>
+                  <span class="text-sm font-medium ${tk.completed ? 'line-through text-slate-400' : ''}">${escapeHtml(tk.title)}</span>
+                </div>
+              `).join('')}
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function shiftPhoneCalWeek(days) {
+      const [y, m, d] = ui.calSelectedDate.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + days);
+      ui.calSelectedDate = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      renderApp();
+    }
+
+    function renderPhoneHabits() {
+      const last7 = Array.from({ length: 7 }, (_, i) => todayISO(i - 6));
+      const today = todayISO(0);
+      return `
+        <div class="space-y-3 fade-in">
+          ${state.habits.map(h => {
+            const m = computeHabitMetrics(h);
+            const todayCnt = (h.logs || {})[today] || 0;
+            const done = todayCnt >= h.targetCount;
+            return `
+              <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-full" style="background-color: ${h.color}"></span>
+                    <span class="font-bold text-sm">${escapeHtml(h.name)}</span>
+                  </div>
+                  <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400">🔥 ${m.current}</span>
+                </div>
+                <div class="grid grid-cols-7 gap-1.5">
+                  ${last7.map(iso => {
+                    const hit = ((h.logs || {})[iso] || 0) >= h.targetCount;
+                    return `<button onclick="toggleHabitDay('${h.id}', '${iso}')" class="h-8 rounded-lg text-[11px] font-bold transition ${hit ? 'text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'}" style="${hit ? `background-color: ${h.color}` : ''}">${iso.slice(8)}</button>`;
+                  }).join('')}
+                </div>
+                <button onclick="checkInHabitToday('${h.id}')" class="w-full py-2.5 rounded-xl text-xs font-bold transition ${
+                  done ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800' : 'bg-brand-600 text-white active:scale-[0.99]'
+                }">${done ? '✓ ' + t('checkedIn') : '+ ' + t('checkInToday')} (${todayCnt}/${h.targetCount})</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderPhonePomodoro() {
+      const mins = String(Math.floor(ui.pomoSecondsLeft / 60)).padStart(2, '0');
+      const secs = String(ui.pomoSecondsLeft % 60).padStart(2, '0');
+      const total = POMO_DURATIONS[ui.pomoMode];
+      const c = 2 * Math.PI * 90;
+      const offset = c * (1 - ui.pomoSecondsLeft / total);
+      const activeTasks = state.tasks.filter(tk => !tk.completed);
+
+      return `
+        <div class="space-y-4 fade-in">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 flex flex-col items-center space-y-4">
+            <div class="grid grid-cols-3 gap-1 w-full p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold">
+              ${['FOCUS', 'SHORT_BREAK', 'LONG_BREAK'].map(m => `
+                <button onclick="setPomoMode('${m}')" class="py-1.5 rounded-lg transition ${ui.pomoMode === m ? 'bg-brand-600 text-white' : 'text-slate-500'}">${t('mode_' + m)}</button>
+              `).join('')}
+            </div>
+
+            <div class="relative w-52 h-52 flex items-center justify-center">
+              <svg class="w-full h-full -rotate-90" viewBox="0 0 210 210">
+                <circle cx="105" cy="105" r="90" fill="none" stroke="currentColor" stroke-width="9" class="text-slate-100 dark:text-slate-800" />
+                <circle cx="105" cy="105" r="90" fill="none" stroke="#4f46e5" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${offset}" class="pomo-ring-live transition-all duration-500" />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span class="pomo-time-live text-4xl font-bold font-mono">${mins}:${secs}</span>
+                <span class="text-[11px] text-slate-400 mt-1">${t('mode_' + ui.pomoMode)}</span>
+              </div>
+            </div>
+
+            <select onchange="ui.pomoTaskId = this.value" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <option value="">${t('noLinkedTask')}</option>
+              ${activeTasks.map(tk => `<option value="${tk.id}" ${ui.pomoTaskId === tk.id ? 'selected' : ''}>${escapeHtml(tk.title)}</option>`).join('')}
+            </select>
+
+            <div class="grid grid-cols-3 gap-2 w-full">
+              <button onclick="togglePomoTimer()" class="col-span-2 py-3 rounded-xl bg-brand-600 text-white text-sm font-bold shadow-sm">${ui.pomoRunning ? t('pause') : t('start')}</button>
+              <button onclick="resetPomoTimer()" class="py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">${t('reset')}</button>
+            </div>
+            <button onclick="completePomoSession()" class="w-full py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">${t('completeSave')}</button>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">${t('recentSessions')}</h3>
+            ${state.pomodoroSessions.slice(0, 5).map(s => `
+              <div class="flex justify-between text-xs py-1.5 border-b last:border-0 border-slate-100 dark:border-slate-800">
+                <span>${t('mode_' + s.mode)}</span>
+                <span class="font-bold">${s.durationMinutes} ${t('minutes')}</span>
+              </div>
+            `).join('') || `<p class="text-xs text-slate-400">${t('noSessions')}</p>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPhoneNotes() {
+      const q = ui.noteSearch.toLowerCase();
+      const filtered = [...state.notes]
+        .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || new Date(b.updatedAt) - new Date(a.updatedAt))
+        .filter(n => !q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q));
+      return `
+        <div class="space-y-3 fade-in">
+          <input type="text" value="${escapeHtml(ui.noteSearch)}" oninput="ui.noteSearch = this.value; renderApp();" placeholder="${t('searchNotes')}" class="w-full px-3.5 py-2.5 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-600" />
+          ${filtered.map(n => `
+            <div onclick="ui.selectedNoteId = '${n.id}'; ui.phoneSheet = 'noteEditor'; renderApp();" class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 cursor-pointer space-y-1">
+              <div class="flex items-center justify-between">
+                <h3 class="font-bold text-sm truncate">${escapeHtml(n.title || 'Untitled')}</h3>
+                ${n.pinned ? '<span>📌</span>' : ''}
+              </div>
+              <p class="text-xs text-slate-400 line-clamp-2">${escapeHtml(n.content.replace(/[#*`>]/g, ''))}</p>
+            </div>
+          `).join('') || `<p class="text-center text-xs text-slate-400 py-10">${t('noNotes')}</p>`}
+        </div>
+      `;
+    }
+
+    function renderPhoneStats() {
+      const total = state.tasks.length;
+      const done = state.tasks.filter(tk => tk.completed).length;
+      const rate = total ? Math.round((done / total) * 100) : 0;
+      const overdue = state.tasks.filter(tk => !tk.completed && tk.dueDate && tk.dueDate < todayISO(0)).length;
+      const focusMin = state.pomodoroSessions.reduce((a, s) => a + (s.durationMinutes || 0), 0);
+      const last7 = Array.from({ length: 7 }, (_, i) => todayISO(i - 6));
+      const vel = last7.map(iso => ({ label: iso.slice(8), count: state.tasks.filter(tk => tk.completed && tk.completedAt?.slice(0, 10) === iso).length }));
+      const maxV = Math.max(1, ...vel.map(v => v.count));
+
+      return `
+        <div class="space-y-4 fade-in">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><div class="text-[11px] text-slate-400">${t('completionRate')}</div><div class="text-xl font-bold text-brand-600 mt-1">${rate}%</div></div>
+            <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><div class="text-[11px] text-slate-400">${t('tasksCompleted')}</div><div class="text-xl font-bold mt-1">${done}/${total}</div></div>
+            <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><div class="text-[11px] text-slate-400">${t('overdueTasks')}</div><div class="text-xl font-bold text-rose-500 mt-1">${overdue}</div></div>
+            <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><div class="text-[11px] text-slate-400">${t('focusMinutes')}</div><div class="text-xl font-bold text-emerald-500 mt-1">${focusMin}m</div></div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <h3 class="text-xs font-bold mb-3">${t('velocity7d')}</h3>
+            <div class="h-32 flex items-end justify-between gap-2">
+              ${vel.map(v => `<div class="flex-1 flex flex-col items-center gap-1 h-full justify-end"><span class="text-[10px] text-slate-400">${v.count}</span><div class="w-full max-w-[24px] rounded-t-md bg-brand-600" style="height:${Math.max(10, Math.round((v.count / maxV) * 100))}%"></div><span class="text-[10px] text-slate-400">${v.label}</span></div>`).join('')}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="exportWorkspaceJSON()" class="py-2.5 rounded-xl bg-brand-600 text-white text-xs font-semibold">${t('exportJson')}</button>
+            <button onclick="triggerImportJSON()" class="py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold">${t('importJson')}</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPhoneNotifications() {
+      return `
+        <div class="space-y-3 fade-in">
+          <div class="flex justify-end">
+            <button onclick="markAllNotificationsRead()" class="text-xs font-semibold text-brand-600">${t('markAllRead')}</button>
+          </div>
+          ${state.notifications.map(n => `
+            <div onclick="markNotificationRead('${n.id}')" class="p-3.5 rounded-2xl border transition cursor-pointer ${n.read ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 opacity-70' : 'bg-brand-50/70 dark:bg-brand-600/15 border-brand-200 dark:border-brand-700'}">
+              <div class="font-bold text-xs">${escapeHtml(n.title)}</div>
+              <p class="text-xs text-slate-500 dark:text-slate-300 mt-1">${escapeHtml(n.body)}</p>
+            </div>
+          `).join('') || `<p class="text-center text-xs text-slate-400 py-10">${t('noNotifications')}</p>`}
+        </div>
+      `;
+    }
+
+    function renderPhoneBottomSheet() {
+      if (!ui.phoneSheet) return '';
+      let content = '';
+
+      if (ui.phoneSheet === 'more') {
+        content = `
+          <div class="space-y-2">
+            <h3 class="font-bold text-sm mb-3">${t('moreMenu')}</h3>
+            <button onclick="setActiveTab('notes')" class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between text-sm font-medium"><span>📝 ${t('nav_notes')}</span><span class="text-xs text-slate-400">${state.notes.length}</span></button>
+            <button onclick="setActiveTab('stats')" class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between text-sm font-medium"><span>📊 ${t('statsTitle')}</span><span>→</span></button>
+            <button onclick="setActiveTab('notifications')" class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between text-sm font-medium"><span>🔔 ${t('notificationsTitle')}</span><span class="text-xs text-rose-500 font-bold">${state.notifications.filter(n => !n.read).length}</span></button>
+            <button onclick="ui.phoneSheet = null; openShareModal(ui.selectedListId === 'ALL' ? 'list_inbox' : ui.selectedListId);" class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between text-sm font-medium"><span>👥 ${t('sharedLists')}</span><span>→</span></button>
+            <div class="grid grid-cols-2 gap-2 pt-2">
+              <button onclick="exportWorkspaceJSON()" class="py-2.5 rounded-xl bg-brand-600 text-white text-xs font-semibold">${t('exportJson')}</button>
+              <button onclick="triggerImportJSON()" class="py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">${t('importJson')}</button>
+            </div>
+          </div>
+        `;
+      } else if (ui.phoneSheet === 'newList') {
+        content = `
+          <form onsubmit="event.preventDefault(); createList(this.lname.value, this.lcolor.value);" class="space-y-3">
+            <h3 class="font-bold text-sm">${t('newList')}</h3>
+            <input name="lname" type="text" required placeholder="List name..." class="w-full px-3 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            <input name="lcolor" type="color" value="#4f46e5" class="w-full h-10 rounded-xl cursor-pointer bg-transparent" />
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 text-white text-sm font-bold">${t('add')}</button>
+          </form>
+        `;
+      } else if (ui.phoneSheet === 'composer') {
+        if (ui.activeTab === 'tasks') {
+          content = `
+            <form onsubmit="event.preventDefault(); createTask({ title: this.tTitle.value, listId: this.tList.value, priority: this.tPrio.value, dueDate: this.tDue.value, tagsRaw: this.tTags.value });" class="space-y-3">
+              <h3 class="font-bold text-sm">${t('addTask')}</h3>
+              <input name="tTitle" type="text" required placeholder="${t('quickAddPlaceholder')}" class="w-full px-3 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              <div class="grid grid-cols-2 gap-2">
+                <select name="tList" class="px-2.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  ${state.lists.map(l => `<option value="${l.id}" ${ui.selectedListId === l.id ? 'selected' : ''}>${escapeHtml(l.name)}</option>`).join('')}
+                </select>
+                <select name="tPrio" class="px-2.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  ${['NONE', 'LOW', 'MEDIUM', 'HIGH', 'URGENT'].map(p => `<option value="${p}">${t('priority_' + p)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <input name="tDue" type="date" class="px-2.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                <input name="tTags" type="text" placeholder="${t('tagsPlaceholder')}" class="px-2.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 text-white text-sm font-bold">${t('addTask')}</button>
+            </form>
+          `;
+        } else if (ui.activeTab === 'calendar') {
+          content = `
+            <form onsubmit="event.preventDefault(); createEvent({ title: this.eTitle.value, startDate: this.eDate.value, startTime: this.eStart.value, endTime: this.eEnd.value, recurrence: this.eRec.value, color: this.eCol.value });" class="space-y-3">
+              <h3 class="font-bold text-sm">${t('newEvent')}</h3>
+              <input name="eTitle" type="text" required placeholder="${t('eventTitle')}" class="w-full px-3 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              <div class="grid grid-cols-2 gap-2">
+                <input name="eDate" type="date" value="${ui.calSelectedDate}" class="px-2.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                <select name="eRec" class="px-2.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  <option value="NONE">${t('rec_NONE')}</option><option value="DAILY">${t('rec_DAILY')}</option><option value="WEEKLY">${t('rec_WEEKLY')}</option><option value="MONTHLY">${t('rec_MONTHLY')}</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <input name="eStart" type="time" value="09:00" class="px-2 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                <input name="eEnd" type="time" value="10:00" class="px-2 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                <input name="eCol" type="color" value="#4f46e5" class="w-full h-9 rounded-xl" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 text-white text-sm font-bold">${t('createEvent')}</button>
+            </form>
+          `;
+        } else if (ui.activeTab === 'habits') {
+          content = `
+            <form onsubmit="event.preventDefault(); createHabit({ name: this.hName.value, targetCount: this.hTarget.value, color: this.hCol.value });" class="space-y-3">
+              <h3 class="font-bold text-sm">${t('createHabit')}</h3>
+              <input name="hName" type="text" required placeholder="${t('newHabitPlaceholder')}" class="w-full px-3 py-2.5 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              <div class="grid grid-cols-2 gap-2">
+                <input name="hTarget" type="number" min="1" value="1" class="px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                <input name="hCol" type="color" value="#10b981" class="w-full h-9 rounded-xl" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 text-white text-sm font-bold">${t('createHabit')}</button>
+            </form>
+          `;
+        }
+      } else if (ui.phoneSheet === 'taskDetail') {
+        const tk = state.tasks.find(x => x.id === ui.selectedTaskId);
+        if (tk) {
+          content = `
+            <div class="space-y-3 max-h-[70vh] overflow-y-auto">
+              <input type="text" value="${escapeHtml(tk.title)}" onchange="updateTaskField('${tk.id}', 'title', this.value)" class="w-full font-bold text-base bg-transparent border-b border-slate-200 dark:border-slate-800 pb-2 focus:outline-none" />
+              <div class="grid grid-cols-2 gap-2">
+                <select onchange="updateTaskField('${tk.id}', 'priority', this.value)" class="px-2.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  ${['NONE', 'LOW', 'MEDIUM', 'HIGH', 'URGENT'].map(p => `<option value="${p}" ${tk.priority === p ? 'selected' : ''}>${t('priority_' + p)}</option>`).join('')}
+                </select>
+                <input type="date" value="${tk.dueDate || ''}" onchange="updateTaskField('${tk.id}', 'dueDate', this.value)" class="px-2.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+              <textarea rows="2" onchange="updateTaskField('${tk.id}', 'description', this.value)" placeholder="${t('descPlaceholder')}" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${escapeHtml(tk.description || '')}</textarea>
+              <div>
+                <div class="text-[11px] font-bold text-slate-400 uppercase mb-1.5">${t('subtasks')}</div>
+                <div class="space-y-1.5 mb-2">
+                  ${(tk.subtasks || []).map(st => `
+                    <div class="flex items-center justify-between text-xs bg-slate-50 dark:bg-slate-800 px-2.5 py-2 rounded-lg">
+                      <label class="flex items-center gap-2 flex-1"><input type="checkbox" ${st.done ? 'checked' : ''} onchange="toggleSubtask('${tk.id}', '${st.id}')" /> <span class="${st.done ? 'line-through text-slate-400' : ''}">${escapeHtml(st.title)}</span></label>
+                      <button onclick="deleteSubtask('${tk.id}', '${st.id}')" class="text-slate-400">×</button>
+                    </div>
+                  `).join('')}
+                </div>
+                <form onsubmit="event.preventDefault(); addSubtask('${tk.id}', this.st.value); this.st.value='';" class="flex gap-1.5">
+                  <input name="st" type="text" required placeholder="${t('addSubtaskPlaceholder')}" class="flex-1 px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                  <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 text-xs font-semibold">${t('add')}</button>
+                </form>
+              </div>
+              <div>
+                <div class="text-[11px] font-bold text-slate-400 uppercase mb-1.5">${t('comments')}</div>
+                <div class="space-y-1.5 mb-2">
+                  ${(tk.comments || []).map(c => `<div class="text-xs bg-slate-50 dark:bg-slate-800 px-3 py-2 rounded-lg"><span class="font-bold">${escapeHtml(c.author)}:</span> ${escapeHtml(c.text)}</div>`).join('')}
+                </div>
+                <form onsubmit="event.preventDefault(); addComment('${tk.id}', this.cm.value); this.cm.value='';" class="flex gap-1.5">
+                  <input name="cm" type="text" required placeholder="${t('addCommentPlaceholder')}" class="flex-1 px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                  <button type="submit" class="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold">${t('post')}</button>
+                </form>
+              </div>
+              <button onclick="deleteTask('${tk.id}')" class="w-full py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-bold">${t('deleteTask')}</button>
+            </div>
+          `;
+        }
+      } else if (ui.phoneSheet === 'noteEditor') {
+        const n = state.notes.find(x => x.id === ui.selectedNoteId);
+        if (n) {
+          content = `
+            <div class="space-y-3 h-[70vh] flex flex-col">
+              <div class="flex items-center justify-between gap-2">
+                <input type="text" value="${escapeHtml(n.title)}" oninput="updateNoteField('${n.id}', 'title', this.value)" class="flex-1 font-bold text-sm bg-transparent focus:outline-none" />
+                <button onclick="ui.notePreview = !ui.notePreview; renderApp();" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold">${ui.notePreview ? t('editMode') : t('previewMode')}</button>
+                <button onclick="deleteNote('${n.id}')" class="px-2 py-1 rounded-lg text-rose-500 text-xs font-bold">${t('delete')}</button>
+              </div>
+              ${ui.notePreview
+                ? `<div class="flex-1 overflow-y-auto text-xs md-preview p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">${renderMarkdown(n.content)}</div>`
+                : `<textarea oninput="updateNoteField('${n.id}', 'content', this.value)" class="flex-1 w-full p-3 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 resize-none focus:outline-none">${escapeHtml(n.content)}</textarea>`
+              }
+            </div>
+          `;
+        }
+      }
+
+      return `
+        <div onclick="ui.phoneSheet = null; renderApp();" class="absolute inset-0 bg-slate-900/50 backdrop-blur-[1px] z-30 flex items-end">
+          <div onclick="event.stopPropagation()" class="w-full bg-white dark:bg-slate-900 rounded-t-3xl p-5 shadow-2xl border-t border-slate-200 dark:border-slate-800 sheet-up">
+            <div class="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-4"></div>
+            ${content}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 5. DESKTOP FRONTEND (FULL MULTI-COLUMN WORKSPACE)
+    // =========================================================================
+    function renderDesktopFrontend() {
+      const unread = state.notifications.filter(n => !n.read).length;
+      const online = navigator.onLine;
+      const navItems = [
+        { id: 'tasks', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
+        { id: 'calendar', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
+        { id: 'habits', icon: 'M13 10V3L4 14h7v7l9-11h-7z' },
+        { id: 'pomodoro', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
+        { id: 'notes', icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z' },
+        { id: 'stats', icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z' },
+        { id: 'notifications', icon: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9' },
+      ];
+
+      return `
+        <div class="flex flex-col h-[100dvh] overflow-hidden">
+          <!-- Top Desktop Header -->
+          <header class="h-14 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur flex items-center justify-between px-5 z-20">
+            <div class="flex items-center gap-3">
+              <div class="w-8 h-8 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm shadow-brand-600/30">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+              </div>
+              <span class="font-bold text-base tracking-tight">TaskFlow</span>
+              <span class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 dark:bg-brand-600/20 dark:text-brand-100">${t('offlineSuite')}</span>
+            </div>
+
+            <!-- Prominent View Switcher (Desktop / Phone) -->
+            <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold">
+              <button onclick="setViewMode('desktop')" class="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-brand-600 text-white shadow-xs transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                <span>${t('desktop')}</span>
+              </button>
+              <button onclick="setViewMode('phone')" class="flex items-center gap-1.5 px-3 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                <span>${t('phone')}</span>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button onclick="triggerManualSync()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition ${
+                ui.isSyncing ? 'border-brand-300 bg-brand-50 text-brand-700 dark:bg-brand-600/20 dark:text-brand-200' :
+                online ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300' :
+                'border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
+              }">
+                <span class="w-2 h-2 rounded-full ${ui.isSyncing ? 'bg-brand-600 animate-ping' : online ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+                <span>${ui.isSyncing ? t('syncing') : online ? t('synced') : t('offlineMode')}</span>
+              </button>
+
+              <button onclick="setActiveTab('notifications')" class="relative p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+                ${unread > 0 ? `<span class="absolute top-1 end-1 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">${unread}</span>` : ''}
+              </button>
+
+              <button onclick="toggleLanguage()" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                ${state.settings.lang === 'en' ? 'العربية' : 'English'}
+              </button>
+
+              <button onclick="toggleTheme()" class="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                ${state.settings.theme === 'dark' ? '☀️' : '🌙'}
+              </button>
+            </div>
+          </header>
+
+          <!-- Desktop Body -->
+          <div class="flex flex-1 overflow-hidden">
+            <!-- Sidebar -->
+            <aside class="w-60 shrink-0 bg-white dark:bg-slate-900 border-e border-slate-200 dark:border-slate-800 flex flex-col">
+              <nav class="p-3 space-y-1">
+                <div class="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">${t('workspace')}</div>
+                ${navItems.map(item => `
+                  <button onclick="setActiveTab('${item.id}')" class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm font-medium transition ${
+                    ui.activeTab === item.id ? 'bg-brand-50 text-brand-700 dark:bg-brand-600/20 dark:text-brand-100' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                  }">
+                    <svg class="w-4 h-4 shrink-0 ${ui.activeTab === item.id ? 'text-brand-600 dark:text-brand-400' : 'text-slate-400'}" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${item.icon}"/></svg>
+                    <span>${t('nav_' + item.id)}</span>
+                  </button>
+                `).join('')}
+              </nav>
+
+              <div class="mx-3 border-t border-slate-200 dark:border-slate-800"></div>
+
+              <div class="flex-1 overflow-y-auto p-3 space-y-1">
+                <div class="flex items-center justify-between px-2.5 pb-1.5">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">${t('lists')}</span>
+                  <button onclick="ui.showNewListForm = !ui.showNewListForm; renderApp();" class="text-slate-400 hover:text-brand-600 font-bold text-base leading-none">+</button>
+                </div>
+
+                ${ui.showNewListForm ? `
+                  <form onsubmit="event.preventDefault(); createList(this.ln.value, this.lc.value);" class="p-2.5 mb-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
+                    <input name="ln" type="text" required placeholder="List name..." class="w-full px-2 py-1 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700" />
+                    <div class="flex items-center justify-between">
+                      <input name="lc" type="color" value="#4f46e5" class="w-6 h-6 rounded cursor-pointer" />
+                      <button type="submit" class="px-2.5 py-1 rounded-lg bg-brand-600 text-white text-xs font-semibold">${t('add')}</button>
+                    </div>
+                  </form>
+                ` : ''}
+
+                <div onclick="selectList('ALL')" class="flex items-center justify-between px-2.5 py-2 rounded-xl text-sm cursor-pointer transition ${
+                  ui.activeTab === 'tasks' && ui.selectedListId === 'ALL' ? 'bg-slate-100 dark:bg-slate-800 font-semibold' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                }">
+                  <span>${t('allLists')}</span>
+                  <span class="text-xs px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-700/70">${state.tasks.filter(tk => !tk.completed).length}</span>
+                </div>
+
+                ${state.lists.map(l => {
+                  const cnt = state.tasks.filter(tk => tk.listId === l.id && !tk.completed).length;
+                  const active = ui.activeTab === 'tasks' && ui.selectedListId === l.id;
+                  return `
+                    <div onclick="selectList('${l.id}')" class="group flex items-center justify-between px-2.5 py-2 rounded-xl text-sm cursor-pointer transition ${
+                      active ? 'bg-slate-100 dark:bg-slate-800 font-semibold' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                    }">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${l.color}"></span>
+                        <span class="truncate">${escapeHtml(l.name)}</span>
+                      </div>
+                      <div class="flex items-center gap-1">
+                        ${!l.isInbox ? `<button onclick="deleteList('${l.id}', event)" class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-500 px-1">×</button>` : ''}
+                        <span class="text-xs px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-700/70">${cnt}</span>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </aside>
+
+            <!-- Main Desktop Content -->
+            <main class="flex-1 overflow-y-auto p-6">
+              ${renderDesktopBody()}
+            </main>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDesktopBody() {
+      switch (ui.activeTab) {
+        case 'tasks': return renderDesktopTasks();
+        case 'calendar': return renderDesktopCalendar();
+        case 'habits': return renderDesktopHabits();
+        case 'pomodoro': return renderDesktopPomodoro();
+        case 'notes': return renderDesktopNotes();
+        case 'stats': return renderDesktopStats();
+        case 'notifications': return renderDesktopNotifications();
+        default: return renderDesktopTasks();
+      }
+    }
+
+    function renderDesktopTasks() {
+      const filtered = getFilteredTasks();
+      const currentList = state.lists.find(l => l.id === ui.selectedListId);
+      const selectedTask = state.tasks.find(tk => tk.id === ui.selectedTaskId) || filtered[0] || null;
+      const today = todayISO(0);
+
+      return `
+        <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 fade-in">
+          <!-- Left: Task List (7 cols) -->
+          <div class="lg:col-span-7 space-y-4">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <h1 class="text-2xl font-bold">${currentList ? escapeHtml(currentList.name) : t('allLists')}</h1>
+                <span class="text-xs px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800">${filtered.length}</span>
+              </div>
+              <button onclick="openShareModal('${currentList ? currentList.id : 'list_inbox'}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
+                👥 ${t('shareList')}
+              </button>
+            </div>
+
+            <form onsubmit="event.preventDefault(); createTask({ title: this.dtTitle.value, listId: ui.selectedListId, priority: this.dtPrio.value, dueDate: this.dtDue.value, tagsRaw: this.dtTags.value }); this.reset();" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+              <input name="dtTitle" type="text" required placeholder="${t('quickAddPlaceholder')}" class="w-full text-sm font-medium bg-transparent focus:outline-none" />
+              <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <select name="dtPrio" class="px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  ${['NONE', 'LOW', 'MEDIUM', 'HIGH', 'URGENT'].map(p => `<option value="${p}">${t('priority_' + p)}</option>`).join('')}
+                </select>
+                <input name="dtDue" type="date" class="px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                <input name="dtTags" type="text" placeholder="${t('tagsPlaceholder')}" class="flex-1 min-w-[120px] px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                <button type="submit" class="px-4 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">${t('addTask')}</button>
+              </div>
+            </form>
+
+            <div class="flex items-center justify-between gap-3">
+              <div class="inline-flex p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-xs font-medium">
+                ${['ALL', 'ACTIVE', 'COMPLETED'].map(f => `
+                  <button onclick="ui.taskFilter = '${f}'; renderApp();" class="px-3 py-1 rounded-lg transition ${ui.taskFilter === f ? 'bg-white dark:bg-slate-900 shadow-xs' : 'text-slate-500'}">${t('filter' + f.charAt(0) + f.slice(1).toLowerCase())}</button>
+                `).join('')}
+              </div>
+              <input type="text" value="${escapeHtml(ui.taskSearch)}" oninput="ui.taskSearch = this.value; renderApp();" placeholder="${t('searchTasks')}" class="px-3 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 w-48" />
+            </div>
+
+            <div class="space-y-2">
+              ${filtered.map(tk => {
+                const isOverdue = tk.dueDate && !tk.completed && tk.dueDate < today;
+                const active = selectedTask?.id === tk.id;
+                return `
+                  <div onclick="ui.selectedTaskId = '${tk.id}'; renderApp();" class="p-3.5 rounded-2xl border cursor-pointer transition flex items-start gap-3 ${
+                    active ? 'bg-brand-50/50 dark:bg-brand-600/15 border-brand-400 dark:border-brand-700' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  }">
+                    <button onclick="toggleTaskComplete('${tk.id}', event)" class="mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${tk.completed ? 'bg-brand-600 border-brand-600 text-white' : 'border-slate-300 dark:border-slate-600'}">
+                      ${tk.completed ? '✓' : ''}
+                    </button>
+                    <div class="flex-1 min-w-0">
+                      <div class="flex items-center gap-2">
+                        <span class="text-sm font-medium truncate ${tk.completed ? 'line-through text-slate-400' : ''}">${escapeHtml(tk.title)}</span>
+                        ${tk.priority !== 'NONE' ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${PRIORITY_BADGES[tk.priority]}">${t('priority_' + tk.priority)}</span>` : ''}
+                      </div>
+                      <div class="flex items-center gap-2 mt-1 text-[11px] text-slate-400">
+                        ${tk.dueDate ? `<span class="${isOverdue ? 'text-rose-500 font-semibold' : ''}">📅 ${tk.dueDate}</span>` : ''}
+                        ${tk.subtasks?.length ? `<span>✓ ${tk.subtasks.filter(s => s.done).length}/${tk.subtasks.length}</span>` : ''}
+                        ${(tk.tags || []).map(tg => `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">#${escapeHtml(tg)}</span>`).join('')}
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('') || `<div class="text-center py-12 bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-400">${t('noTasksDesc')}</div>`}
+            </div>
+          </div>
+
+          <!-- Right: Detail Inspector (5 cols) -->
+          <div class="lg:col-span-5">
+            <div class="sticky top-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+              ${!selectedTask ? `<p class="text-xs text-slate-400 text-center py-12">${t('selectTaskPrompt')}</p>` : `
+                <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <input type="text" value="${escapeHtml(selectedTask.title)}" onchange="updateTaskField('${selectedTask.id}', 'title', this.value)" class="flex-1 font-bold text-base bg-transparent focus:outline-none" />
+                  <button onclick="deleteTask('${selectedTask.id}')" class="text-xs text-rose-500 hover:underline font-semibold">${t('delete')}</button>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">${t('priority')}</label>
+                    <select onchange="updateTaskField('${selectedTask.id}', 'priority', this.value)" class="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                      ${['NONE', 'LOW', 'MEDIUM', 'HIGH', 'URGENT'].map(p => `<option value="${p}" ${selectedTask.priority === p ? 'selected' : ''}>${t('priority_' + p)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">${t('dueDate')}</label>
+                    <input type="date" value="${selectedTask.dueDate || ''}" onchange="updateTaskField('${selectedTask.id}', 'dueDate', this.value)" class="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-400 mb-1">${t('description')}</label>
+                  <textarea rows="3" onchange="updateTaskField('${selectedTask.id}', 'description', this.value)" placeholder="${t('descPlaceholder')}" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${escapeHtml(selectedTask.description || '')}</textarea>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-400 mb-1.5">${t('subtasks')}</label>
+                  <div class="space-y-1.5 mb-2">
+                    ${(selectedTask.subtasks || []).map(st => `
+                      <div class="flex items-center justify-between text-xs bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 rounded-lg">
+                        <label class="flex items-center gap-2 flex-1 cursor-pointer"><input type="checkbox" ${st.done ? 'checked' : ''} onchange="toggleSubtask('${selectedTask.id}', '${st.id}')" /> <span class="${st.done ? 'line-through text-slate-400' : ''}">${escapeHtml(st.title)}</span></label>
+                        <button onclick="deleteSubtask('${selectedTask.id}', '${st.id}')" class="text-slate-400 hover:text-rose-500">×</button>
+                      </div>
+                    `).join('')}
+                  </div>
+                  <form onsubmit="event.preventDefault(); addSubtask('${selectedTask.id}', this.st.value); this.st.value='';" class="flex gap-2">
+                    <input name="st" type="text" required placeholder="${t('addSubtaskPlaceholder')}" class="flex-1 px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                    <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 text-xs font-semibold">${t('add')}</button>
+                  </form>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-400 mb-1.5">${t('comments')}</label>
+                  <div class="space-y-1.5 mb-2 max-h-36 overflow-y-auto">
+                    ${(selectedTask.comments || []).map(c => `<div class="text-xs bg-slate-50 dark:bg-slate-800 px-3 py-2 rounded-lg"><span class="font-bold">${escapeHtml(c.author)}:</span> ${escapeHtml(c.text)}</div>`).join('')}
+                  </div>
+                  <form onsubmit="event.preventDefault(); addComment('${selectedTask.id}', this.cm.value); this.cm.value='';" class="flex gap-2">
+                    <input name="cm" type="text" required placeholder="${t('addCommentPlaceholder')}" class="flex-1 px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                    <button type="submit" class="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold">${t('post')}</button>
+                  </form>
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDesktopCalendar() {
+      const { calYear: y, calMonth: m, calSelectedDate: sel } = ui;
+      const firstDay = new Date(y, m, 1).getDay();
+      const daysInMonth = new Date(y, m + 1, 0).getDate();
+      const startISO = `${y}-${String(m + 1).padStart(2, '0')}-01`;
+      const endISO = `${y}-${String(m + 1).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
+      const eventsMap = getExpandedEventsForRange(startISO, endISO);
+      const today = todayISO(0);
+      const cells = [...Array(firstDay).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => `${y}-${String(m + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`)];
+      const selEvents = eventsMap[sel] || [];
+      const selTasks = state.tasks.filter(tk => tk.dueDate === sel);
+
+      return `
+        <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6 fade-in">
+          <div class="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h1 class="text-xl font-bold">${t('months')[m]} ${y}</h1>
+              <div class="flex gap-1.5">
+                <button onclick="changeDesktopCalMonth(-1)" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs">◀</button>
+                <button onclick="ui.calYear = new Date().getFullYear(); ui.calMonth = new Date().getMonth(); ui.calSelectedDate = todayISO(0); renderApp();" class="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold">${t('today')}</button>
+                <button onclick="changeDesktopCalMonth(1)" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs">▶</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-slate-400">
+              ${t('weekdays').map(w => `<div>${w}</div>`).join('')}
+            </div>
+            <div class="grid grid-cols-7 gap-1.5">
+              ${cells.map(iso => {
+                if (!iso) return `<div class="h-24 rounded-xl bg-slate-50/50 dark:bg-slate-950/30"></div>`;
+                const evs = eventsMap[iso] || [];
+                const tks = state.tasks.filter(tk => tk.dueDate === iso);
+                return `
+                  <div onclick="ui.calSelectedDate = '${iso}'; renderApp();" class="h-24 p-1.5 rounded-xl border cursor-pointer flex flex-col overflow-hidden ${iso === sel ? 'border-brand-600 bg-brand-50/40 dark:bg-brand-600/15' : 'border-slate-200 dark:border-slate-800'}">
+                    <span class="text-xs font-bold w-6 h-6 flex items-center justify-center rounded-full ${iso === today ? 'bg-brand-600 text-white' : ''}">${Number(iso.slice(8))}</span>
+                    <div class="mt-1 space-y-0.5 overflow-hidden">
+                      ${evs.slice(0, 2).map(ev => `<div class="text-[10px] truncate px-1.5 py-0.5 rounded text-white" style="background-color:${ev.color}">${escapeHtml(ev.title)}</div>`).join('')}
+                      ${tks.slice(0, 1).map(tk => `<div class="text-[10px] truncate px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800">✓ ${escapeHtml(tk.title)}</div>`).join('')}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+          <div class="space-y-4">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
+              <h2 class="font-bold text-sm">${t('agendaFor')} <span class="text-brand-600">${sel}</span></h2>
+              ${selEvents.map(ev => `
+                <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border-s-4 flex justify-between items-center" style="border-inline-start-color:${ev.color}">
+                  <div><div class="text-xs font-bold">${escapeHtml(ev.title)}</div><div class="text-[11px] text-slate-400">${ev.startTime} - ${ev.endTime} ${ev.recurrence !== 'NONE' ? `• ${t('rec_' + ev.recurrence)}` : ''}</div></div>
+                  <button onclick="deleteEvent('${ev.id}')" class="text-slate-400 hover:text-rose-500">×</button>
+                </div>
+              `).join('')}
+              ${selTasks.map(tk => `<div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-medium">✓ ${escapeHtml(tk.title)}</div>`).join('')}
+              ${!selEvents.length && !selTasks.length ? `<p class="text-xs text-slate-400 text-center py-4">${t('noEventsDay')}</p>` : ''}
+            </div>
+            <form onsubmit="event.preventDefault(); createEvent({ title: this.et.value, startDate: this.ed.value, startTime: this.es.value, endTime: this.ee.value, recurrence: this.er.value, color: this.ec.value }); this.reset();" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
+              <h2 class="font-bold text-sm">${t('newEvent')}</h2>
+              <input name="et" type="text" required placeholder="${t('eventTitle')}" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              <div class="grid grid-cols-2 gap-2">
+                <input name="ed" type="date" value="${sel}" class="px-2 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                <select name="er" class="px-2 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  <option value="NONE">${t('rec_NONE')}</option><option value="DAILY">${t('rec_DAILY')}</option><option value="WEEKLY">${t('rec_WEEKLY')}</option><option value="MONTHLY">${t('rec_MONTHLY')}</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <input name="es" type="time" value="09:00" class="px-2 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                <input name="ee" type="time" value="10:00" class="px-2 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                <input name="ec" type="color" value="#4f46e5" class="w-full h-8 rounded-xl" />
+              </div>
+              <button type="submit" class="w-full py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">${t('createEvent')}</button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function changeDesktopCalMonth(d) {
+      ui.calMonth += d;
+      if (ui.calMonth < 0) { ui.calMonth = 11; ui.calYear--; }
+      if (ui.calMonth > 11) { ui.calMonth = 0; ui.calYear++; }
+      renderApp();
+    }
+
+    function renderDesktopHabits() {
+      const last7 = Array.from({ length: 7 }, (_, i) => todayISO(i - 6));
+      const today = todayISO(0);
+      return `
+        <div class="max-w-5xl mx-auto space-y-5 fade-in">
+          <h1 class="text-2xl font-bold">${t('habitsTitle')}</h1>
+          <form onsubmit="event.preventDefault(); createHabit({ name: this.hn.value, targetCount: this.ht.value, color: this.hc.value }); this.reset();" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-wrap gap-3 items-center">
+            <input name="hn" type="text" required placeholder="${t('newHabitPlaceholder')}" class="flex-1 px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            <input name="ht" type="number" min="1" value="1" class="w-16 px-2 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            <input name="hc" type="color" value="#10b981" class="w-9 h-9 rounded-xl" />
+            <button type="submit" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">${t('createHabit')}</button>
+          </form>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${state.habits.map(h => {
+              const m = computeHabitMetrics(h);
+              const doneToday = ((h.logs || {})[today] || 0) >= h.targetCount;
+              return `
+                <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-4">
+                  <div class="flex justify-between items-center">
+                    <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full" style="background-color:${h.color}"></span><span class="font-bold text-sm">${escapeHtml(h.name)}</span></div>
+                    <button onclick="deleteHabit('${h.id}')" class="text-slate-400 hover:text-rose-500">×</button>
+                  </div>
+                  <div class="grid grid-cols-7 gap-1.5">
+                    ${last7.map(iso => {
+                      const hit = ((h.logs || {})[iso] || 0) >= h.targetCount;
+                      return `<button onclick="toggleHabitDay('${h.id}', '${iso}')" class="py-2 rounded-xl text-xs font-bold ${hit ? 'text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'}" style="${hit ? `background-color:${h.color}` : ''}">${iso.slice(8)}</button>`;
+                    }).join('')}
+                  </div>
+                  <div class="grid grid-cols-3 text-center pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                    <div><div class="font-bold text-base">🔥 ${m.current}</div><div class="text-slate-400">${t('currentStreak')}</div></div>
+                    <div><div class="font-bold text-base">${m.longest}</div><div class="text-slate-400">${t('longestStreak')}</div></div>
+                    <div><div class="font-bold text-base">${m.rate30}%</div><div class="text-slate-400">${t('rate30d')}</div></div>
+                  </div>
+                  <button onclick="checkInHabitToday('${h.id}')" class="w-full py-2 rounded-xl text-xs font-semibold ${doneToday ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600' : 'bg-brand-600 text-white'}">${doneToday ? '✓ ' + t('checkedIn') : '+ ' + t('checkInToday')}</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDesktopPomodoro() {
+      const mins = String(Math.floor(ui.pomoSecondsLeft / 60)).padStart(2, '0');
+      const secs = String(ui.pomoSecondsLeft % 60).padStart(2, '0');
+      const total = POMO_DURATIONS[ui.pomoMode];
+      const c = 2 * Math.PI * 105;
+      const offset = c * (1 - ui.pomoSecondsLeft / total);
+      const activeTasks = state.tasks.filter(tk => !tk.completed);
+
+      return `
+        <div class="max-w-3xl mx-auto space-y-6 fade-in">
+          <h1 class="text-2xl font-bold text-center">${t('pomodoroTitle')}</h1>
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-8 flex flex-col items-center space-y-6">
+            <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
+              ${['FOCUS', 'SHORT_BREAK', 'LONG_BREAK'].map(m => `<button onclick="setPomoMode('${m}')" class="px-4 py-2 rounded-lg ${ui.pomoMode === m ? 'bg-brand-600 text-white' : 'text-slate-500'}">${t('mode_' + m)}</button>`).join('')}
+            </div>
+            <div class="relative w-60 h-60 flex items-center justify-center">
+              <svg class="w-full h-full -rotate-90" viewBox="0 0 240 240">
+                <circle cx="120" cy="120" r="105" fill="none" stroke="currentColor" stroke-width="10" class="text-slate-100 dark:text-slate-800" />
+                <circle cx="120" cy="120" r="105" fill="none" stroke="#4f46e5" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${offset}" class="pomo-ring-live transition-all duration-500" />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span class="pomo-time-live text-5xl font-bold font-mono">${mins}:${secs}</span>
+                <span class="text-xs text-slate-400 mt-1">${t('mode_' + ui.pomoMode)}</span>
+              </div>
+            </div>
+            <select onchange="ui.pomoTaskId = this.value" class="w-full max-w-sm px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <option value="">${t('noLinkedTask')}</option>
+              ${activeTasks.map(tk => `<option value="${tk.id}" ${ui.pomoTaskId === tk.id ? 'selected' : ''}>${escapeHtml(tk.title)}</option>`).join('')}
+            </select>
+            <div class="flex gap-3">
+              <button onclick="togglePomoTimer()" class="px-7 py-2.5 rounded-xl bg-brand-600 text-white text-sm font-semibold">${ui.pomoRunning ? t('pause') : t('start')}</button>
+              <button onclick="resetPomoTimer()" class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm">${t('reset')}</button>
+              <button onclick="completePomoSession()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold">${t('completeSave')}</button>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-2">
+            <h2 class="font-bold text-sm">${t('recentSessions')}</h2>
+            ${state.pomodoroSessions.slice(0, 6).map(s => `<div class="flex justify-between text-xs py-1.5 border-b last:border-0 border-slate-100 dark:border-slate-800"><span>${t('mode_' + s.mode)}</span><span class="font-bold">${s.durationMinutes} ${t('minutes')}</span></div>`).join('') || `<p class="text-xs text-slate-400">${t('noSessions')}</p>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDesktopNotes() {
+      const q = ui.noteSearch.toLowerCase();
+      const filtered = [...state.notes]
+        .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || new Date(b.updatedAt) - new Date(a.updatedAt))
+        .filter(n => !q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q));
+      const active = state.notes.find(n => n.id === ui.selectedNoteId) || filtered[0] || null;
+      return `
+        <div class="max-w-6xl mx-auto space-y-4 fade-in">
+          <div class="flex justify-between items-center">
+            <h1 class="text-2xl font-bold">${t('notesTitle')}</h1>
+            <button onclick="createNote(false)" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">+ ${t('newNote')}</button>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-[520px]">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 space-y-2">
+              <input type="text" value="${escapeHtml(ui.noteSearch)}" oninput="ui.noteSearch = this.value; renderApp();" placeholder="${t('searchNotes')}" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              ${filtered.map(n => `
+                <div onclick="ui.selectedNoteId = '${n.id}'; renderApp();" class="p-3 rounded-xl cursor-pointer border ${active?.id === n.id ? 'bg-brand-50/70 dark:bg-brand-600/15 border-brand-300 dark:border-brand-700' : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/50'}">
+                  <div class="flex justify-between text-xs font-bold"><span class="truncate">${escapeHtml(n.title)}</span>${n.pinned ? '<span>📌</span>' : ''}</div>
+                  <p class="text-[11px] text-slate-400 truncate mt-1">${escapeHtml(n.content.replace(/[#*`>]/g, ''))}</p>
+                </div>
+              `).join('')}
+            </div>
+            <div class="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+              ${!active ? `<p class="text-xs text-slate-400 m-auto">${t('noNotes')}</p>` : `
+                <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <input type="text" value="${escapeHtml(active.title)}" oninput="updateNoteField('${active.id}', 'title', this.value)" class="flex-1 text-lg font-bold bg-transparent focus:outline-none" />
+                  <button onclick="ui.notePreview = !ui.notePreview; renderApp();" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold">${ui.notePreview ? t('editMode') : t('previewMode')}</button>
+                  <button onclick="togglePinNote('${active.id}')" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold">${active.pinned ? t('unpin') : t('pin')}</button>
+                  <button onclick="deleteNote('${active.id}')" class="px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-semibold">${t('delete')}</button>
+                </div>
+                ${ui.notePreview
+                  ? `<div class="flex-1 overflow-y-auto text-sm md-preview p-2">${renderMarkdown(active.content)}</div>`
+                  : `<textarea oninput="updateNoteField('${active.id}', 'content', this.value)" class="flex-1 w-full min-h-[380px] bg-transparent font-mono text-sm resize-none focus:outline-none">${escapeHtml(active.content)}</textarea>`
+                }
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDesktopStats() {
+      return `<div class="max-w-5xl mx-auto space-y-6 fade-in"><h1 class="text-2xl font-bold">${t('statsTitle')}</h1>${renderPhoneStats()}</div>`;
+    }
+
+    function renderDesktopNotifications() {
+      return `<div class="max-w-3xl mx-auto space-y-4 fade-in"><h1 class="text-2xl font-bold">${t('notificationsTitle')}</h1>${renderPhoneNotifications()}</div>`;
+    }
+
+    // =========================================================================
+    // 6. MASTER RENDER & RESPONSIVE LISTENERS
+    // =========================================================================
+    function renderApp() {
+      const root = document.getElementById('root');
+      root.innerHTML = ui.viewMode === 'phone' ? renderPhoneFrontend() : renderDesktopFrontend();
+    }
+
+    window.addEventListener('resize', () => {
+      if (!ui.manualViewOverride) {
+        const nextMode = window.innerWidth < 768 ? 'phone' : 'desktop';
+        if (nextMode !== ui.viewMode) { ui.viewMode = nextMode; renderApp(); }
+      }
+    });
+
+    window.addEventListener('online', () => { renderApp(); showToast(t('toastSynced')); });
+    window.addEventListener('offline', () => { renderApp(); showToast(t('toastOffline')); });
+
+    // Boot
+    applyThemeAndLang();
+    renderApp();
+  </script>
+</body>
+</html>
